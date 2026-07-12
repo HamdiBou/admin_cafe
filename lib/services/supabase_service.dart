@@ -1,0 +1,283 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/article.dart';
+import '../models/employee.dart';
+import '../models/order.dart';
+import '../models/shift.dart';
+import '../models/bean_bag.dart';
+import '../models/inventory.dart';
+
+class SupabaseService {
+  static final SupabaseService _instance = SupabaseService._internal();
+  factory SupabaseService() => _instance;
+  SupabaseService._internal();
+
+  SupabaseClient get client => Supabase.instance.client;
+
+  // ==================== ARTICLES ====================
+  
+  Future<List<Article>> getArticles({bool activeOnly = false}) async {
+    var query = client.from('articles').select();
+    if (activeOnly) {
+      query = query.eq('active', true);
+    }
+    final response = await query.order('name');
+    return (response as List).map((json) => Article.fromJson(json)).toList();
+  }
+
+  Future<Article> createArticle(Article article) async {
+    final response = await client
+        .from('articles')
+        .insert(article.toJson())
+        .select()
+        .single();
+    return Article.fromJson(response);
+  }
+
+  Future<Article> updateArticle(Article article) async {
+    final response = await client
+        .from('articles')
+        .update(article.toJson())
+        .eq('id', article.id)
+        .select()
+        .single();
+    return Article.fromJson(response);
+  }
+
+  Future<void> deleteArticle(String id) async {
+    await client.from('articles').delete().eq('id', id);
+  }
+
+  // ==================== EMPLOYEES ====================
+  
+  Future<List<Employee>> getEmployees({bool activeOnly = false}) async {
+    var query = client.from('employees').select();
+    if (activeOnly) {
+      query = query.eq('active', true);
+    }
+    final response = await query.order('name');
+    return (response as List).map((json) => Employee.fromJson(json)).toList();
+  }
+
+  Future<Employee> createEmployee(Employee employee) async {
+    final response = await client
+        .from('employees')
+        .insert(employee.toJson())
+        .select()
+        .single();
+    return Employee.fromJson(response);
+  }
+
+  Future<Employee> updateEmployee(Employee employee) async {
+    final response = await client
+        .from('employees')
+        .update(employee.toJson())
+        .eq('id', employee.id)
+        .select()
+        .single();
+    return Employee.fromJson(response);
+  }
+
+  Future<void> deleteEmployee(String id) async {
+    await client.from('employees').delete().eq('id', id);
+  }
+
+  // ==================== ORDERS ====================
+  
+  Future<List<Order>> getOrders({
+    String? shiftId,
+    String? employeeId,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    var query = client
+        .from('orders')
+        .select('*, order_items(*)')
+        .order('created_at', ascending: false);
+
+    if (shiftId != null) query = query.eq('shift_id', shiftId);
+    if (employeeId != null) query = query.eq('employee_id', employeeId);
+    if (startDate != null) query = query.gte('created_at', startDate.toIso8601String());
+    if (endDate != null) query = query.lte('created_at', endDate.toIso8601String());
+
+    final response = await query;
+    return (response as List).map((json) => Order.fromJson(json)).toList();
+  }
+
+  Future<double> getTotalIncome({
+    String? shiftId,
+    String? employeeId,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    var query = client.from('orders').select('total');
+    
+    if (shiftId != null) query = query.eq('shift_id', shiftId);
+    if (employeeId != null) query = query.eq('employee_id', employeeId);
+    if (startDate != null) query = query.gte('created_at', startDate.toIso8601String());
+    if (endDate != null) query = query.lte('created_at', endDate.toIso8601String());
+
+    final response = await query;
+    return (response as List).fold(0.0, (sum, item) => sum + (item['total'] as num).toDouble());
+  }
+
+  // ==================== SHIFTS ====================
+  
+  Future<List<Shift>> getShifts({String? employeeId, bool openOnly = false}) async {
+    var query = client.from('shifts').select().order('opened_at', ascending: false);
+    
+    if (employeeId != null) query = query.eq('employee_id', employeeId);
+    if (openOnly) query = query.isFilter('closed_at', null);
+
+    final response = await query;
+    return (response as List).map((json) => Shift.fromJson(json)).toList();
+  }
+
+  Future<Shift> createShift(Shift shift) async {
+    final response = await client
+        .from('shifts')
+        .insert(shift.toJson())
+        .select()
+        .single();
+    return Shift.fromJson(response);
+  }
+
+  Future<Shift> updateShift(Shift shift) async {
+    final response = await client
+        .from('shifts')
+        .update(shift.toJson())
+        .eq('id', shift.id)
+        .select()
+        .single();
+    return Shift.fromJson(response);
+  }
+
+  // ==================== BEAN BAGS ====================
+  
+  Future<List<BeanBag>> getBeanBags({
+    String? employeeId,
+    String? shiftId,
+    bool activeOnly = false,
+  }) async {
+    var query = client.from('bean_bags').select().order('started_at', ascending: false);
+    
+    if (employeeId != null) query = query.eq('employee_id', employeeId);
+    if (shiftId != null) query = query.eq('shift_id', shiftId);
+    if (activeOnly) query = query.isFilter('ended_at', null);
+
+    final response = await query;
+    return (response as List).map((json) => BeanBag.fromJson(json)).toList();
+  }
+
+  Future<BeanBag> createBeanBag(BeanBag beanBag) async {
+    final response = await client
+        .from('bean_bags')
+        .insert(beanBag.toJson())
+        .select()
+        .single();
+    return BeanBag.fromJson(response);
+  }
+
+  Future<BeanBag> updateBeanBag(BeanBag beanBag) async {
+    final response = await client
+        .from('bean_bags')
+        .update(beanBag.toJson())
+        .eq('id', beanBag.id)
+        .select()
+        .single();
+    return BeanBag.fromJson(response);
+  }
+
+  // Real-time subscription for bean bags
+  RealtimeChannel subscribeToBeanBags(Function(List<BeanBag>) onUpdate) {
+    return client
+        .channel('bean_bags_changes')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'bean_bags',
+          callback: (payload) async {
+            final beanBags = await getBeanBags();
+            onUpdate(beanBags);
+          },
+        )
+        .subscribe();
+  }
+
+  // ==================== INVENTORY ====================
+  
+  Future<List<InventoryItem>> getInventory() async {
+    final response = await client
+        .from('inventory')
+        .select('*, articles(name)')
+        .order('updated_at', ascending: false);
+    return (response as List).map((json) => InventoryItem.fromJson(json)).toList();
+  }
+
+  Future<InventoryItem> createInventoryItem(InventoryItem item) async {
+    final response = await client
+        .from('inventory')
+        .insert(item.toJson())
+        .select()
+        .single();
+    return InventoryItem.fromJson(response);
+  }
+
+  Future<InventoryItem> updateInventoryItem(InventoryItem item) async {
+    final response = await client
+        .from('inventory')
+        .update(item.toJson())
+        .eq('id', item.id)
+        .select()
+        .single();
+    return InventoryItem.fromJson(response);
+  }
+
+  Future<void> deleteInventoryItem(String id) async {
+    await client.from('inventory').delete().eq('id', id);
+  }
+
+  // Real-time subscription for inventory
+  RealtimeChannel subscribeToInventory(Function(List<InventoryItem>) onUpdate) {
+    return client
+        .channel('inventory_changes')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'inventory',
+          callback: (payload) async {
+            final inventory = await getInventory();
+            onUpdate(inventory);
+          },
+        )
+        .subscribe();
+  }
+
+  // ==================== DASHBOARD STATS ====================
+  
+  Future<Map<String, dynamic>> getDashboardStats() async {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final weekStart = todayStart.subtract(Duration(days: todayStart.weekday - 1));
+    final monthStart = DateTime(now.year, now.month, 1);
+
+    final todayIncome = await getTotalIncome(startDate: todayStart, endDate: now);
+    final weekIncome = await getTotalIncome(startDate: weekStart, endDate: now);
+    final monthIncome = await getTotalIncome(startDate: monthStart, endDate: now);
+    
+    final inventory = await getInventory();
+    final lowStockItems = inventory.where((item) => item.isLowStock).toList();
+    
+    final activeBeanBags = await getBeanBags(activeOnly: true);
+    final flaggedBeanBags = activeBeanBags.where((bag) => bag.flagged).toList();
+
+    return {
+      'todayIncome': todayIncome,
+      'weekIncome': weekIncome,
+      'monthIncome': monthIncome,
+      'lowStockCount': lowStockItems.length,
+      'lowStockItems': lowStockItems,
+      'activeBeanBags': activeBeanBags,
+      'flaggedBeanBags': flaggedBeanBags,
+    };
+  }
+}

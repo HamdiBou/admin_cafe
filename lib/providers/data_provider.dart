@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/article.dart';
 import '../models/employee.dart';
 import '../models/order.dart';

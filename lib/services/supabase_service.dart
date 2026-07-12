@@ -89,17 +89,14 @@ class SupabaseService {
     DateTime? startDate,
     DateTime? endDate,
   }) async {
-    var query = client
-        .from('orders')
-        .select('*, order_items(*)')
-        .order('created_at', ascending: false);
+    dynamic query = client.from('orders').select('*, order_items(*)');
 
     if (shiftId != null) query = query.eq('shift_id', shiftId);
     if (employeeId != null) query = query.eq('employee_id', employeeId);
     if (startDate != null) query = query.gte('created_at', startDate.toIso8601String());
     if (endDate != null) query = query.lte('created_at', endDate.toIso8601String());
 
-    final response = await query;
+    final response = await query.order('created_at', ascending: false);
     return (response as List).map((json) => Order.fromJson(json)).toList();
   }
 
@@ -109,7 +106,7 @@ class SupabaseService {
     DateTime? startDate,
     DateTime? endDate,
   }) async {
-    var query = client.from('orders').select('total');
+    dynamic query = client.from('orders').select('total');
     
     if (shiftId != null) query = query.eq('shift_id', shiftId);
     if (employeeId != null) query = query.eq('employee_id', employeeId);
@@ -117,18 +114,18 @@ class SupabaseService {
     if (endDate != null) query = query.lte('created_at', endDate.toIso8601String());
 
     final response = await query;
-    return (response as List).fold(0.0, (sum, item) => sum + (item['total'] as num).toDouble());
+    return (response as List).fold<double>(0.0, (double sum, item) => sum + (item['total'] as num).toDouble());
   }
 
   // ==================== SHIFTS ====================
   
   Future<List<Shift>> getShifts({String? employeeId, bool openOnly = false}) async {
-    var query = client.from('shifts').select().order('opened_at', ascending: false);
+    dynamic query = client.from('shifts').select();
     
     if (employeeId != null) query = query.eq('employee_id', employeeId);
-    if (openOnly) query = query.isFilter('closed_at', null);
+    if (openOnly) query = query.is_('closed_at', null);
 
-    final response = await query;
+    final response = await query.order('opened_at', ascending: false);
     return (response as List).map((json) => Shift.fromJson(json)).toList();
   }
 
@@ -158,13 +155,13 @@ class SupabaseService {
     String? shiftId,
     bool activeOnly = false,
   }) async {
-    var query = client.from('bean_bags').select().order('started_at', ascending: false);
+    dynamic query = client.from('bean_bags').select();
     
     if (employeeId != null) query = query.eq('employee_id', employeeId);
     if (shiftId != null) query = query.eq('shift_id', shiftId);
-    if (activeOnly) query = query.isFilter('ended_at', null);
+    if (activeOnly) query = query.is_('ended_at', null);
 
-    final response = await query;
+    final response = await query.order('started_at', ascending: false);
     return (response as List).map((json) => BeanBag.fromJson(json)).toList();
   }
 

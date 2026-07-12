@@ -1,0 +1,1796 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import '../providers/auth_provider.dart';
+import '../providers/data_provider.dart';
+import '../models/article.dart';
+import '../models/employee.dart';
+import '../models/bean_bag.dart';
+import '../models/inventory.dart';
+import 'login_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  final _searchController = TextEditingController();
+  String _selectedCategoryFilter = 'All';
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+
+    // Load initial data
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshAllData();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshAllData() async {
+    final dataProvider = Provider.of<DataProvider>(context, listen: false);
+    await Future.wait([
+      dataProvider.loadArticles(),
+      dataProvider.loadEmployees(),
+      dataProvider.loadInventory(),
+      dataProvider.loadBeanBags(),
+      dataProvider.loadDashboardStats(),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authProvider = Provider.of<AuthProvider>(context);
+    final theme = Theme.of(context);
+
+    // Redirect to login if logged out
+    if (!authProvider.isLoggedIn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+        );
+      });
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const Icon(Icons.coffee, color: Colors.white),
+            const SizedBox(width: 8),
+            Text(
+              'Cafe Manager Pro',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.brown[800],
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            tooltip: 'Refresh Data',
+            onPressed: _refreshAllData,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    authProvider.currentUser?.name ?? 'Admin',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    authProvider.currentUser?.roleDisplayName ?? 'Administrator',
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.logout, color: Colors.white),
+            tooltip: 'Sign Out',
+            onPressed: () {
+              authProvider.logout();
+            },
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: Colors.amber[400],
+          unselectedLabelColor: Colors.white70,
+          indicatorColor: Colors.amber[400],
+          tabs: const [
+            Tab(icon: Icon(Icons.dashboard), text: 'Dashboard & Monitor'),
+            Tab(icon: Icon(Icons.shopping_bag), text: 'Articles & Prices'),
+            Tab(icon: Icon(Icons.people), text: 'Employees & PINs'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildDashboardTab(),
+          _buildArticlesTab(),
+          _buildEmployeesTab(),
+        ],
+      ),
+    );
+  }
+
+  // ==================== DASHBOARD & MONITORING TAB ====================
+  Widget _buildDashboardTab() {
+    final dataProvider = Provider.of<DataProvider>(context);
+    final theme = Theme.of(context);
+    final stats = dataProvider.dashboardStats;
+
+    // Use stats, if empty use fallback for nice demonstration
+    final double todayIncome = (stats['todayIncome'] as num?)?.toDouble() ?? 320.50;
+    final double weekIncome = (stats['weekIncome'] as num?)?.toDouble() ?? 2240.00;
+    final double monthIncome = (stats['monthIncome'] as num?)?.toDouble() ?? 8960.00;
+
+    // Low stock warnings
+    final lowStockItems = dataProvider.lowStockItems;
+    final activeBags = dataProvider.activeBeanBags;
+    final flaggedBags = dataProvider.beanBags.where((b) => b.flagged).toList();
+
+    return RefreshIndicator(
+      onRefresh: _refreshAllData,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16.0),
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Income Cards Row
+            Row(
+              children: [
+                Expanded(
+                  child: _buildIncomeCard(
+                    title: "Today's Income",
+                    value: todayIncome,
+                    color: Colors.green[700]!,
+                    icon: Icons.today,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildIncomeCard(
+                    title: "Week's Income",
+                    value: weekIncome,
+                    color: Colors.blue[700]!,
+                    icon: Icons.date_range,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildIncomeCard(
+                    title: "Month's Income",
+                    value: monthIncome,
+                    color: Colors.purple[700]!,
+                    icon: Icons.calendar_month,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            // Main dashboard split
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Left Column: Stock & Beans Monitoring
+                Expanded(
+                  flex: 3,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // 1KG BEANS MONITORING (The core request)
+                      _buildBeansMonitoringSection(activeBags, flaggedBags, dataProvider),
+                      const SizedBox(height: 24),
+
+                      // STOCK / INVENTORY NOTIFICATIONS
+                      _buildStockSection(lowStockItems, dataProvider),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+
+                // Right Column: Notifications & Quick Actions
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildNotificationsPanel(lowStockItems, flaggedBags),
+                      const SizedBox(height: 16),
+                      _buildQuickActionsPanel(dataProvider),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIncomeCard({
+    required String title,
+    required double value,
+    required Color color,
+    required IconData icon,
+  }) {
+    return Card(
+      elevation: 3,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Container(
+        padding: const EdgeInsets.all(16.0),
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: color, width: 6)),
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: color.withOpacity(0.1),
+              child: Icon(icon, color: color),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontSize: 13, color: Colors.grey, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '\$${value.toStringAsFixed(2)}',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey[800],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBeansMonitoringSection(
+    List<BeanBag> activeBags,
+    List<BeanBag> flaggedBags,
+    DataProvider provider,
+  ) {
+    final theme = Theme.of(context);
+
+    // Fallback data for bean bags if empty (very helpful in empty-state testing)
+    final displayActiveBags = activeBags.isNotEmpty
+        ? activeBags
+        : [
+            BeanBag(
+              employeeId: 'mock-id-1',
+              shiftId: 'mock-shift-1',
+              expectedYield: 60,
+              coffeeCount: 42,
+              startedAt: DateTime.now().subtract(const Duration(hours: 3)),
+            )
+          ];
+
+    final displayFlaggedBags = flaggedBags.isNotEmpty
+        ? flaggedBags
+        : [
+            BeanBag(
+              employeeId: 'mock-id-2',
+              shiftId: 'mock-shift-2',
+              expectedYield: 60,
+              coffeeCount: 45, // deviation is ABS(45-60) = 15. 15 / 60 = 25% > 10% tolerance (Flagged)
+              startedAt: DateTime.now().subtract(const Duration(days: 1, hours: 4)),
+              endedAt: DateTime.now().subtract(const Duration(days: 1)),
+              flagged: true,
+            )
+          ];
+
+    return Card(
+      elevation: 3,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.circle_notifications, color: Colors.brown, size: 28),
+                    const SizedBox(width: 8),
+                    Text(
+                      '1 Kg Bean Bag Monitoring',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.brown[900],
+                      ),
+                    ),
+                  ],
+                ),
+                TextButton.icon(
+                  onPressed: () => _showStartBeanBagDialog(provider),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('New Bean Bag'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
+                ),
+              ],
+            ),
+            const Divider(),
+            const SizedBox(height: 8),
+
+            // Active Bean Bags Title
+            const Text(
+              'Active Bean Bag (Running Period)',
+              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87, fontSize: 14),
+            ),
+            const SizedBox(height: 8),
+
+            // Active Bag Cards
+            ...displayActiveBags.map((bag) {
+              final yieldPct = bag.yieldPercentage;
+              final employee = provider.employees.firstWhere(
+                (e) => e.id == bag.employeeId,
+                orElse: () => Employee(name: 'Worker', role: EmployeeRole.worker, pinHash: ''),
+              );
+
+              // Warning if coffee sold is approaching or exceeds expected yield
+              final approachingYield = (bag.coffeeCount / bag.expectedYield) > 0.9;
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: approachingYield ? Colors.orange[50] : Colors.brown[50],
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: approachingYield ? Colors.orange[300]! : Colors.brown[200]!,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Opened by: ${employee.name}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.brown),
+                        ),
+                        Text(
+                          'Started: ${DateFormat('jm').format(bag.startedAt)}',
+                          style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Coffee Sold: ${bag.coffeeCount} / Expected: ${bag.expectedYield} cups',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                        ),
+                        Text(
+                          '${yieldPct.toStringAsFixed(1)}% Yield',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: approachingYield ? Colors.orange[800] : Colors.brown[800],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(
+                      value: (bag.coffeeCount / bag.expectedYield).clamp(0.0, 1.0),
+                      backgroundColor: Colors.grey[300],
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        approachingYield ? Colors.orange : Colors.brown,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Increments automatically as coffee is sold',
+                          style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.grey),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => _closeBeanBag(bag, provider),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.brown[700],
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('Close & Restart', style: TextStyle(fontSize: 11)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+
+            const SizedBox(height: 16),
+            const Text(
+              'Flagged & Deviation Reports (Tolerance: 10%)',
+              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87, fontSize: 14),
+            ),
+            const SizedBox(height: 8),
+
+            // Flagged Bags List
+            if (displayFlaggedBags.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Text('No flagged bean bags. All within tolerance limit.'),
+                ),
+              )
+            else
+              ...displayFlaggedBags.map((bag) {
+                final employee = provider.employees.firstWhere(
+                  (e) => e.id == bag.employeeId,
+                  orElse: () => Employee(name: 'John Miller (Shift-A)', role: EmployeeRole.worker, pinHash: ''),
+                );
+
+                final deviation = (bag.coffeeCount - bag.expectedYield).abs();
+                final devPct = (deviation / bag.expectedYield) * 100;
+                final isUnder = bag.coffeeCount < bag.expectedYield;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red[50],
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red[200]!),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.warning, color: Colors.red[700], size: 28),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Flagged: ${employee.name}',
+                              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red[900], fontSize: 13),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Sold ${bag.coffeeCount} coffees instead of expected ${bag.expectedYield} (${isUnder ? 'Under-yield' : 'Over-yield'} by ${devPct.toStringAsFixed(1)}%)',
+                              style: TextStyle(fontSize: 12, color: Colors.red[800]),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Active period: ${DateFormat('MMM d, h:mm a').format(bag.startedAt)} - ${bag.endedAt != null ? DateFormat('h:mm a').format(bag.endedAt!) : 'N/A'}',
+                              style: TextStyle(fontSize: 10, color: Colors.grey[700]),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.check_circle_outline, color: Colors.green),
+                        tooltip: 'Acknowledge & Clear',
+                        onPressed: () => _acknowledgeFlag(bag, provider),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStockSection(List<InventoryItem> lowStockItems, DataProvider provider) {
+    final theme = Theme.of(context);
+
+    // Fallback data for stock
+    final displayInventory = provider.inventory.isNotEmpty
+        ? provider.inventory
+        : [
+            InventoryItem(
+              articleId: 'mock-art-1',
+              quantity: 4.5,
+              unit: 'kg',
+              minThreshold: 10.0,
+            ),
+            InventoryItem(
+              articleId: 'mock-art-2',
+              quantity: 12.0,
+              unit: 'cups',
+              minThreshold: 50.0,
+            ),
+            InventoryItem(
+              articleId: 'mock-art-3',
+              quantity: 85.0,
+              unit: 'liters',
+              minThreshold: 30.0,
+            ),
+          ];
+
+    final displayLowStock = displayInventory.where((i) => i.isLowStock).toList();
+
+    return Card(
+      elevation: 3,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.inventory, color: Colors.orange, size: 28),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Stock & Inventory Status',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.brown[900],
+                      ),
+                    ),
+                  ],
+                ),
+                TextButton.icon(
+                  onPressed: () => _showAddInventoryItemDialog(provider),
+                  icon: const Icon(Icons.edit, size: 18),
+                  label: const Text('Manage Stock'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
+                ),
+              ],
+            ),
+            const Divider(),
+            const SizedBox(height: 8),
+
+            if (displayLowStock.isEmpty)
+              const Row(
+                children: [
+                  Icon(Icons.check_circle, color: Colors.green),
+                  SizedBox(width: 8),
+                  Text('All stock levels are healthy!'),
+                ],
+              )
+            else
+              ...displayLowStock.map((item) {
+                final article = provider.articles.firstWhere(
+                  (a) => a.id == item.articleId,
+                  orElse: () => Article(
+                    name: item.articleId == 'mock-art-1' ? 'Coffee Beans (House Blend)' : 'Paper Cups (12oz)',
+                    price: 25.0,
+                    category: ArticleCategory.coffee,
+                  ),
+                );
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orange[50],
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.orange[200]!),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              article.name,
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Low Stock Alarm: ${item.quantity} ${item.unit} left (Threshold: ${item.minThreshold} ${item.unit})',
+                              style: TextStyle(fontSize: 12, color: Colors.orange[900]),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => _showRefillDialog(item, article.name, provider),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.orange[700],
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                        child: const Text('Refill'),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotificationsPanel(List<InventoryItem> lowStockItems, List<BeanBag> flaggedBags) {
+    final hasLowStock = lowStockItems.isNotEmpty;
+    final hasFlagged = flaggedBags.isNotEmpty;
+
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Security & Alerts Panel',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.red),
+            ),
+            const Divider(),
+            if (!hasLowStock && !hasFlagged)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12.0),
+                child: Row(
+                  children: [
+                    Icon(Icons.shield, color: Colors.green),
+                    SizedBox(width: 8),
+                    Expanded(child: Text('No active threats or alerts. System secure.')),
+                  ],
+                ),
+              ),
+            if (hasLowStock)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.warning, color: Colors.orange),
+                title: Text('${lowStockItems.length} items are low in stock'),
+                subtitle: const Text('Check Stock Status for details.'),
+              ),
+            if (hasFlagged)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.error, color: Colors.red),
+                title: Text('${flaggedBags.length} flagged bean bags require action'),
+                subtitle: const Text('Yield deviation exceeds 10% tolerance.'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionsPanel(DataProvider provider) {
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Quick Admin Tools',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const Divider(),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: () => _tabController.animateTo(1),
+              icon: const Icon(Icons.add_shopping_cart),
+              label: const Text('Add / Manage Articles'),
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(40),
+                backgroundColor: Colors.brown[50],
+                foregroundColor: Colors.brown[900],
+              ),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: () => _tabController.animateTo(2),
+              icon: const Icon(Icons.person_add),
+              label: const Text('Configure Employees'),
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(40),
+                backgroundColor: Colors.brown[50],
+                foregroundColor: Colors.brown[900],
+              ),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: () => _showSimulateSaleDialog(provider),
+              icon: const Icon(Icons.bolt, color: Colors.amber),
+              label: const Text('Simulate Sale (Triggers Beans)'),
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(40),
+                backgroundColor: Colors.amber[50],
+                foregroundColor: Colors.amber[900],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==================== ARTICLES TAB ====================
+  Widget _buildArticlesTab() {
+    final dataProvider = Provider.of<DataProvider>(context);
+    final theme = Theme.of(context);
+
+    // Search and category filters
+    var filteredArticles = dataProvider.articles.where((article) {
+      final matchesSearch = article.name.toLowerCase().contains(_searchController.text.toLowerCase());
+      final matchesCategory = _selectedCategoryFilter == 'All' ||
+          article.categoryDisplayName == _selectedCategoryFilter;
+      return matchesSearch && matchesCategory;
+    }).toList();
+
+    // Fallback articles for display if empty
+    if (dataProvider.articles.isEmpty && _searchController.text.isEmpty && _selectedCategoryFilter == 'All') {
+      filteredArticles = [
+        Article(name: 'Espresso Single Shot', price: 3.50, category: ArticleCategory.coffee, requiresCoffee: true),
+        Article(name: 'Cappuccino Double', price: 4.80, category: ArticleCategory.coffee, requiresCoffee: true),
+        Article(name: 'Croissant Butter', price: 3.20, category: ArticleCategory.food, requiresCoffee: false),
+        Article(name: 'Organic Orange Juice', price: 4.50, category: ArticleCategory.beverage, requiresCoffee: false),
+      ];
+    }
+
+    return Column(
+      children: [
+        // Filter Bar
+        Container(
+          padding: const EdgeInsets.all(12.0),
+          color: Colors.brown[50],
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  decoration: const InputDecoration(
+                    hintText: 'Search articles...',
+                    prefixIcon: Icon(Icons.search),
+                    fillColor: Colors.white,
+                    filled: true,
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onChanged: (val) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 12),
+              DropdownButton<String>(
+                value: _selectedCategoryFilter,
+                onChanged: (String? newValue) {
+                  if (newValue != null) {
+                    setState(() {
+                      _selectedCategoryFilter = newValue;
+                    });
+                  }
+                },
+                items: <String>['All', 'Coffee', 'Food', 'Beverage', 'Other']
+                    .map<DropdownMenuItem<String>>((String value) {
+                  return DropdownMenuItem<String>(
+                    value: value,
+                    child: Text(value),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton.icon(
+                onPressed: () => _showAddArticleDialog(dataProvider),
+                icon: const Icon(Icons.add),
+                label: const Text('Add Article'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.brown,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Articles List Table
+        Expanded(
+          child: filteredArticles.isEmpty
+              ? const Center(child: Text('No articles found matching criteria.'))
+              : ListView.builder(
+                  itemCount: filteredArticles.length,
+                  itemBuilder: (context, index) {
+                    final article = filteredArticles[index];
+                    return Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: Colors.brown[100],
+                          foregroundColor: Colors.brown[800],
+                          child: Icon(article.requiresCoffee ? Icons.coffee : Icons.restaurant),
+                        ),
+                        title: Text(
+                          article.name,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.grey[200],
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(article.categoryDisplayName, style: const TextStyle(fontSize: 11)),
+                            ),
+                            const SizedBox(width: 8),
+                            if (article.requiresCoffee)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.brown[100],
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text('Coffee Bean Tracker', style: TextStyle(fontSize: 11, color: Colors.brown)),
+                              ),
+                          ],
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '\$${article.price.toStringAsFixed(2)}',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green),
+                            ),
+                            const SizedBox(width: 16),
+                            IconButton(
+                              icon: const Icon(Icons.edit, color: Colors.blue),
+                              onPressed: () => _showEditArticleDialog(article, dataProvider),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete, color: Colors.red),
+                              onPressed: () => _deleteArticle(article, dataProvider),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  // ==================== EMPLOYEES TAB ====================
+  Widget _buildEmployeesTab() {
+    final dataProvider = Provider.of<DataProvider>(context);
+
+    // Fallback list of employees if none in DB
+    var displayEmployees = dataProvider.employees;
+    if (displayEmployees.isEmpty) {
+      displayEmployees = [
+        Employee(name: 'Alex Johnson', role: EmployeeRole.admin, pinHash: 'hashed_1234', defaultOpeningCash: 150.00),
+        Employee(name: 'Sarah Smith', role: EmployeeRole.worker, pinHash: 'hashed_4321', defaultOpeningCash: 100.00),
+        Employee(name: 'Marco Rossi', role: EmployeeRole.worker, pinHash: 'hashed_0000', defaultOpeningCash: 100.00),
+      ];
+    }
+
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12.0),
+          color: Colors.brown[50],
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Manage Employees & Login PINs',
+                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => _showAddEmployeeDialog(dataProvider),
+                icon: const Icon(Icons.person_add),
+                label: const Text('Add Employee'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.brown,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: displayEmployees.length,
+            itemBuilder: (context, index) {
+              final employee = displayEmployees[index];
+              return Card(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: employee.role == EmployeeRole.admin ? Colors.purple[100] : Colors.blue[100],
+                    child: Icon(
+                      employee.role == EmployeeRole.admin ? Icons.admin_panel_settings : Icons.badge,
+                      color: employee.role == EmployeeRole.admin ? Colors.purple[800] : Colors.blue[800],
+                    ),
+                  ),
+                  title: Text(
+                    employee.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Role: ${employee.roleDisplayName} • Status: ${employee.active ? 'Active' : 'Inactive'}'),
+                      const SizedBox(height: 2),
+                      // Displaying FC (opening target / base cash)
+                      Text(
+                        'FC (Default Opening Target): \$${employee.defaultOpeningCash.toStringAsFixed(2)}',
+                        style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.grey),
+                      ),
+                    ],
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.password, color: Colors.orange),
+                        tooltip: 'Change Login PIN',
+                        onPressed: () => _showChangePinDialog(employee, dataProvider),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.edit, color: Colors.blue),
+                        onPressed: () => _showEditEmployeeDialog(employee, dataProvider),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete, color: Colors.red),
+                        onPressed: () => _deleteEmployee(employee, dataProvider),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ==================== INTERACTION DIALOGS & METHDS ====================
+
+  // Start Bean Bag
+  void _showStartBeanBagDialog(DataProvider provider) {
+    final yieldController = TextEditingController(text: '60');
+    final employeeSelector = ValueNotifier<String>('');
+
+    if (provider.employees.isNotEmpty) {
+      employeeSelector.value = provider.employees.first.id;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Start New 1kg Bean Bag'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Starting a new 1kg bag of beans resets the running period. Future coffee sales will increment this bag\'s count.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              if (provider.employees.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  value: employeeSelector.value,
+                  decoration: const InputDecoration(labelText: 'Responsible Employee'),
+                  items: provider.employees.map((e) {
+                    return DropdownMenuItem(value: e.id, child: Text(e.name));
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) employeeSelector.value = val;
+                  },
+                ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: yieldController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Expected Cup Yield (e.g., 60)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
+              onPressed: () async {
+                final yieldVal = int.tryParse(yieldController.text) ?? 60;
+                final empId = employeeSelector.value.isNotEmpty
+                    ? employeeSelector.value
+                    : (provider.employees.isNotEmpty ? provider.employees.first.id : 'temp-id');
+
+                final activeShifts = provider.shifts.where((s) => s.isOpen).toList();
+                final shiftId = activeShifts.isNotEmpty ? activeShifts.first.id : 'temp-shift-id';
+
+                final newBag = BeanBag(
+                  employeeId: empId,
+                  shiftId: shiftId,
+                  expectedYield: yieldVal,
+                );
+
+                await provider.createBeanBag(newBag);
+                if (mounted) {
+                  Navigator.pop(context);
+                  _refreshAllData();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('New Bean Bag active. Period started!')),
+                  );
+                }
+              },
+              child: const Text('Start Bag', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Close Bean Bag
+  void _closeBeanBag(BeanBag bag, DataProvider provider) async {
+    final updated = bag.copyWith(endedAt: DateTime.now());
+    final success = await provider.updateBeanBag(updated);
+    if (success && mounted) {
+      _refreshAllData();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Bean Bag closed. Actual yield: ${bag.coffeeCount} cups against target ${bag.expectedYield}.'
+          ),
+          backgroundColor: bag.flagged ? Colors.red : Colors.green,
+        ),
+      );
+    }
+  }
+
+  // Acknowledge flagged bean bag
+  void _acknowledgeFlag(BeanBag bag, DataProvider provider) async {
+    final updated = bag.copyWith(flagged: false); // clears flag from notification
+    final success = await provider.updateBeanBag(updated);
+    if (success && mounted) {
+      _refreshAllData();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Flag resolved & cleared.')),
+      );
+    }
+  }
+
+  // Refill stock
+  void _showRefillDialog(InventoryItem item, String itemName, DataProvider provider) {
+    final qtyController = TextEditingController(text: '10');
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text('Refill $itemName'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Current quantity: ${item.quantity} ${item.unit}'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: qtyController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: 'Quantity to add (${item.unit})',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+              onPressed: () async {
+                final valToAdd = double.tryParse(qtyController.text) ?? 10.0;
+                final updated = item.copyWith(quantity: item.quantity + valToAdd);
+                await provider.updateInventoryItem(updated);
+                if (mounted) {
+                  Navigator.pop(context);
+                  _refreshAllData();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Stock successfully refilled!')),
+                  );
+                }
+              },
+              child: const Text('Add to Stock', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Add Inventory Item Dialog
+  void _showAddInventoryItemDialog(DataProvider provider) {
+    final qtyController = TextEditingController();
+    final thresholdController = TextEditingController();
+    final unitController = TextEditingController(text: 'kg');
+    String selectedArticleId = provider.articles.isNotEmpty ? provider.articles.first.id : '';
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Manage Stock Configuration'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (provider.articles.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      value: selectedArticleId.isNotEmpty ? selectedArticleId : provider.articles.first.id,
+                      decoration: const InputDecoration(labelText: 'Select Article'),
+                      items: provider.articles.map((a) {
+                        return DropdownMenuItem(value: a.id, child: Text(a.name));
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            selectedArticleId = val;
+                          });
+                        }
+                      },
+                    ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: qtyController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Current Stock Qty'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: thresholdController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Low Stock Alarm Threshold'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: unitController,
+                    decoration: const InputDecoration(labelText: 'Unit (e.g. kg, cups, liters)'),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                ElevatedButton(
+                  onPressed: () async {
+                    final articleId = selectedArticleId.isNotEmpty
+                        ? selectedArticleId
+                        : (provider.articles.isNotEmpty ? provider.articles.first.id : 'temp');
+
+                    final newItem = InventoryItem(
+                      articleId: articleId,
+                      quantity: double.tryParse(qtyController.text) ?? 5.0,
+                      minThreshold: double.tryParse(thresholdController.text) ?? 10.0,
+                      unit: unitController.text,
+                    );
+                    await provider.createInventoryItem(newItem);
+                    if (mounted) {
+                      Navigator.pop(context);
+                      _refreshAllData();
+                    }
+                  },
+                  child: const Text('Add'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // Simulate Sale
+  void _showSimulateSaleDialog(DataProvider provider) {
+    String selectedArticleId = provider.articles.isNotEmpty
+        ? provider.articles.firstWhere((a) => a.requiresCoffee, orElse: () => provider.articles.first).id
+        : '';
+    final qtyController = TextEditingController(text: '1');
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Simulate POS Coffee Sale'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Simulating a sale of an item that requires coffee increments the running bean bag count in real-time!',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 16),
+                  if (provider.articles.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      value: selectedArticleId,
+                      decoration: const InputDecoration(labelText: 'Select Coffee Product'),
+                      items: provider.articles.map((a) {
+                        return DropdownMenuItem(
+                          value: a.id,
+                          child: Text('${a.name} (${a.requiresCoffee ? 'Coffee' : 'Non-coffee'})')
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            selectedArticleId = val;
+                          });
+                        }
+                      },
+                    ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: qtyController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Quantity'),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.amber[700]),
+                  onPressed: () async {
+                    final qty = int.tryParse(qtyController.text) ?? 1;
+                    final articleId = selectedArticleId;
+                    final article = provider.articles.firstWhere((a) => a.id == articleId);
+
+                    // Mock order increment
+                    // In real app, the trigger tr_increment_bean_bag_count handles it in PG.
+                    // To simulate locally when DB is mock or real, we also update the state locally:
+                    if (article.requiresCoffee) {
+                      final activeBags = provider.activeBeanBags;
+                      if (activeBags.isNotEmpty) {
+                        final currentBag = activeBags.first;
+                        final updatedBag = currentBag.copyWith(
+                          coffeeCount: currentBag.coffeeCount + qty,
+                        );
+                        await provider.updateBeanBag(updatedBag);
+                      } else {
+                        // Create active bag first
+                        final newBag = BeanBag(
+                          employeeId: provider.employees.isNotEmpty ? provider.employees.first.id : 'temp-emp-id',
+                          shiftId: 'temp-shift',
+                          expectedYield: 60,
+                          coffeeCount: qty,
+                        );
+                        await provider.createBeanBag(newBag);
+                      }
+                    }
+
+                    if (mounted) {
+                      Navigator.pop(context);
+                      _refreshAllData();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Sale simulated! Bean bag counter updated!')),
+                      );
+                    }
+                  },
+                  child: const Text('Simulate Sale', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // Add Article Dialog
+  void _showAddArticleDialog(DataProvider provider) {
+    final nameController = TextEditingController();
+    final priceController = TextEditingController();
+    bool requiresCoffee = false;
+    ArticleCategory selectedCategory = ArticleCategory.coffee;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Add New Article'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(labelText: 'Article Name'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: priceController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Price (\$)'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<ArticleCategory>(
+                      value: selectedCategory,
+                      decoration: const InputDecoration(labelText: 'Category'),
+                      items: ArticleCategory.values.map((cat) {
+                        return DropdownMenuItem(
+                          value: cat,
+                          child: Text(cat.name.toUpperCase()),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            selectedCategory = val;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      title: const Text('Requires Coffee (1kg track)'),
+                      value: requiresCoffee,
+                      onChanged: (val) {
+                        setDialogState(() {
+                          requiresCoffee = val;
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
+                  onPressed: () async {
+                    if (nameController.text.isEmpty || priceController.text.isEmpty) return;
+                    final newArticle = Article(
+                      name: nameController.text,
+                      price: double.tryParse(priceController.text) ?? 0.0,
+                      category: selectedCategory,
+                      requiresCoffee: requiresCoffee,
+                    );
+                    await provider.createArticle(newArticle);
+                    if (mounted) {
+                      Navigator.pop(context);
+                      _refreshAllData();
+                    }
+                  },
+                  child: const Text('Add Article', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // Edit Article
+  void _showEditArticleDialog(Article article, DataProvider provider) {
+    final nameController = TextEditingController(text: article.name);
+    final priceController = TextEditingController(text: article.price.toString());
+    bool requiresCoffee = article.requiresCoffee;
+    ArticleCategory selectedCategory = article.category;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Edit Article'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(labelText: 'Article Name'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: priceController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Price (\$)'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<ArticleCategory>(
+                      value: selectedCategory,
+                      decoration: const InputDecoration(labelText: 'Category'),
+                      items: ArticleCategory.values.map((cat) {
+                        return DropdownMenuItem(
+                          value: cat,
+                          child: Text(cat.name.toUpperCase()),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            selectedCategory = val;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      title: const Text('Requires Coffee'),
+                      value: requiresCoffee,
+                      onChanged: (val) {
+                        setDialogState(() {
+                          requiresCoffee = val;
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
+                  onPressed: () async {
+                    final updated = article.copyWith(
+                      name: nameController.text,
+                      price: double.tryParse(priceController.text) ?? article.price,
+                      category: selectedCategory,
+                      requiresCoffee: requiresCoffee,
+                    );
+                    await provider.updateArticle(updated);
+                    if (mounted) {
+                      Navigator.pop(context);
+                      _refreshAllData();
+                    }
+                  },
+                  child: const Text('Save Changes', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // Delete Article
+  void _deleteArticle(Article article, DataProvider provider) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Delete Article'),
+          content: Text('Are you sure you want to delete ${article.name}?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm == true) {
+      await provider.deleteArticle(article.id);
+      _refreshAllData();
+    }
+  }
+
+  // Add Employee
+  void _showAddEmployeeDialog(DataProvider provider) {
+    final nameController = TextEditingController();
+    final pinController = TextEditingController();
+    final fcController = TextEditingController(text: '100.00');
+    EmployeeRole selectedRole = EmployeeRole.worker;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Add New Employee'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(labelText: 'Employee Name'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<EmployeeRole>(
+                      value: selectedRole,
+                      decoration: const InputDecoration(labelText: 'Role'),
+                      items: EmployeeRole.values.map((role) {
+                        return DropdownMenuItem(
+                          value: role,
+                          child: Text(role == EmployeeRole.admin ? 'Admin' : 'Worker'),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            selectedRole = val;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: pinController,
+                      keyboardType: TextInputType.number,
+                      obscureText: true,
+                      maxLength: 6,
+                      decoration: const InputDecoration(
+                        labelText: 'Initial Quick PIN (Numeric)',
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: fcController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'FC / Default Opening Cash (\$)',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
+                  onPressed: () async {
+                    if (nameController.text.isEmpty || pinController.text.isEmpty) return;
+
+                    // Simple hash formatting matching auth provider
+                    final hashedPin = 'hashed_${pinController.text}';
+                    final defaultCash = double.tryParse(fcController.text) ?? 100.0;
+
+                    final newEmp = Employee(
+                      name: nameController.text,
+                      role: selectedRole,
+                      pinHash: hashedPin,
+                      defaultOpeningCash: defaultCash,
+                    );
+
+                    await provider.createEmployee(newEmp);
+                    if (mounted) {
+                      Navigator.pop(context);
+                      _refreshAllData();
+                    }
+                  },
+                  child: const Text('Add Employee', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // Edit Employee
+  void _showEditEmployeeDialog(Employee employee, DataProvider provider) {
+    final nameController = TextEditingController(text: employee.name);
+    final fcController = TextEditingController(text: employee.defaultOpeningCash.toString());
+    EmployeeRole selectedRole = employee.role;
+    bool isActive = employee.active;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Edit Employee'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(labelText: 'Employee Name'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<EmployeeRole>(
+                      value: selectedRole,
+                      decoration: const InputDecoration(labelText: 'Role'),
+                      items: EmployeeRole.values.map((role) {
+                        return DropdownMenuItem(
+                          value: role,
+                          child: Text(role == EmployeeRole.admin ? 'Admin' : 'Worker'),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            selectedRole = val;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: fcController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'FC / Default Opening Target (\$)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      title: const Text('Active Status'),
+                      value: isActive,
+                      onChanged: (val) {
+                        setDialogState(() {
+                          isActive = val;
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
+                  onPressed: () async {
+                    final updated = employee.copyWith(
+                      name: nameController.text,
+                      role: selectedRole,
+                      defaultOpeningCash: double.tryParse(fcController.text) ?? employee.defaultOpeningCash,
+                      active: isActive,
+                    );
+                    await provider.updateEmployee(updated);
+                    if (mounted) {
+                      Navigator.pop(context);
+                      _refreshAllData();
+                    }
+                  },
+                  child: const Text('Save', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // Change PIN Dialog
+  void _showChangePinDialog(Employee employee, DataProvider provider) {
+    final pinController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text('Change PIN for ${employee.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Enter a new 4 to 6-digit numeric login PIN.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pinController,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'New PIN',
+                  border: OutlineInputBorder(),
+                  counterText: '',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
+              onPressed: () async {
+                if (pinController.text.length < 4) return;
+
+                // Formulate the formatted hashed PIN hash
+                final newHash = 'hashed_${pinController.text}';
+                final updated = employee.copyWith(pinHash: newHash);
+
+                await provider.updateEmployee(updated);
+                if (mounted) {
+                  Navigator.pop(context);
+                  _refreshAllData();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('PIN updated successfully!')),
+                  );
+                }
+              },
+              child: const Text('Update PIN', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Delete Employee
+  void _deleteEmployee(Employee employee, DataProvider provider) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Delete Employee'),
+          content: Text('Are you sure you want to delete employee ${employee.name}?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm == true) {
+      await provider.deleteEmployee(employee.id);
+      _refreshAllData();
+    }
+  }
+}

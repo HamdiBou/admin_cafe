@@ -3,6 +3,8 @@ import 'package:admin_cafe/models/article.dart';
 import 'package:admin_cafe/models/employee.dart';
 import 'package:admin_cafe/models/bean_bag.dart';
 import 'package:admin_cafe/models/inventory.dart';
+import 'package:admin_cafe/models/shift.dart';
+import 'package:admin_cafe/models/order.dart';
 
 void main() {
   group('Article Model Tests', () {
@@ -71,6 +73,72 @@ void main() {
 
       expect(itemLow.isLowStock, true);
       expect(itemLow.stockPercentage, 40.0);
+    });
+  });
+
+  group('Shift Model Tests', () {
+    test('Shift status, JSON serialization and copyWith work correctly', () {
+      final shift = Shift(
+        id: 'shift-abc',
+        employeeId: 'emp-xyz',
+        openingCash: 120.00,
+      );
+
+      expect(shift.id, 'shift-abc');
+      expect(shift.employeeId, 'emp-xyz');
+      expect(shift.openingCash, 120.00);
+      expect(shift.isOpen, true);
+      expect(shift.statusDisplay, 'Open');
+
+      final closedShift = shift.copyWith(
+        closedAt: DateTime.now(),
+        closingCash: 250.50,
+      );
+
+      expect(closedShift.isOpen, false);
+      expect(closedShift.statusDisplay, 'Closed');
+      expect(closedShift.closingCash, 250.50);
+
+      final json = closedShift.toJson();
+      expect(json['id'], 'shift-abc');
+      expect(json['opening_cash'], 120.00);
+      expect(json['closing_cash'], 250.50);
+    });
+  });
+
+  group('Order Model Tests', () {
+    test('Order and OrderItem parsing and calculations work correctly', () {
+      final order = Order(
+        id: 'order-123',
+        source: OrderSource.pos,
+        total: 15.50,
+        status: OrderStatus.completed,
+        items: [
+          OrderItem(
+            id: 'item-1',
+            orderId: 'order-123',
+            articleName: 'Latte Large',
+            unitPrice: 5.00,
+            quantity: 2,
+          ),
+          OrderItem(
+            id: 'item-2',
+            orderId: 'order-123',
+            articleName: 'Croissant',
+            unitPrice: 5.50,
+            quantity: 1,
+          )
+        ],
+      );
+
+      expect(order.id, 'order-123');
+      expect(order.source, OrderSource.pos);
+      expect(order.sourceDisplayName, 'POS');
+      expect(order.statusDisplayName, 'Completed');
+      expect(order.total, 15.50);
+      expect(order.items.length, 2);
+      expect(order.items[0].totalPrice, 10.00);
+      expect(order.items[1].totalPrice, 5.50);
     });
   });
 }

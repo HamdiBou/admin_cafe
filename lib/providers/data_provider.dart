@@ -202,6 +202,18 @@ class DataProvider with ChangeNotifier {
     }
   }
 
+  Future<Order?> createOrder(Order order) async {
+    try {
+      final newOrder = await _supabaseService.createOrder(order);
+      _orders.insert(0, newOrder);
+      notifyListeners();
+      return newOrder;
+    } catch (e) {
+      debugPrint('Error creating order: $e');
+      return null;
+    }
+  }
+
   // ==================== SHIFTS ====================
   
   Future<void> loadShifts({String? employeeId, bool openOnly = false}) async {

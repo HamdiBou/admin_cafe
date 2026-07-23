@@ -1,11 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:admin_cafe/main.dart';
-import 'package:admin_cafe/screens/login_screen.dart';
-import 'package:admin_cafe/screens/home_screen.dart';
-import 'package:admin_cafe/providers/auth_provider.dart';
-import 'package:admin_cafe/providers/data_provider.dart';
 
 void main() {
   testWidgets('App starts on LoginScreen with Admin mode enabled by default', (WidgetTester tester) async {

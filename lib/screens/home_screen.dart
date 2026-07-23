@@ -140,7 +140,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   // ==================== DASHBOARD & MONITORING TAB ====================
   Widget _buildDashboardTab() {
     final dataProvider = Provider.of<DataProvider>(context);
-    final theme = Theme.of(context);
     final stats = dataProvider.dashboardStats;
 
     // Use stats, if empty use fallback for nice demonstration
@@ -752,7 +751,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   // ==================== ARTICLES TAB ====================
   Widget _buildArticlesTab() {
     final dataProvider = Provider.of<DataProvider>(context);
-    final theme = Theme.of(context);
+    
 
     // Search and category filters
     var filteredArticles = dataProvider.articles.where((article) {

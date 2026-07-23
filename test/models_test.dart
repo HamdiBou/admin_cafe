@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:admin_cafe/models/article.dart';
-import 'package:admin_cafe/models/employee.dart';
 import 'package:admin_cafe/models/bean_bag.dart';
 import 'package:admin_cafe/models/inventory.dart';
 

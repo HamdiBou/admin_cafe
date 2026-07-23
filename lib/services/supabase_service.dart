@@ -100,6 +100,31 @@ class SupabaseService {
     return (response as List).map((json) => Order.fromJson(json)).toList();
   }
 
+  Future<Order> createOrder(Order order) async {
+    final response = await client
+        .from('orders')
+        .insert(order.toJson())
+        .select()
+        .single();
+
+    final List<OrderItem> savedItems = [];
+    if (order.items.isNotEmpty) {
+      final itemsJson = order.items.map((item) => item.toJson()).toList();
+      final itemsResponse = await client
+          .from('order_items')
+          .insert(itemsJson)
+          .select();
+      savedItems.addAll(
+        (itemsResponse as List).map((json) => OrderItem.fromJson(json)).toList()
+      );
+    }
+
+    // Merge items into returned order
+    final jsonWithItems = Map<String, dynamic>.from(response);
+    jsonWithItems['order_items'] = savedItems.map((e) => e.toJson()).toList();
+    return Order.fromJson(jsonWithItems);
+  }
+
   Future<double> getTotalIncome({
     String? shiftId,
     String? employeeId,

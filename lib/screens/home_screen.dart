@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 import '../providers/auth_provider.dart';
 import '../providers/data_provider.dart';
 import '../models/article.dart';
 import '../models/employee.dart';
 import '../models/bean_bag.dart';
 import '../models/inventory.dart';
+import '../models/shift.dart';
+import '../models/order.dart';
 import 'login_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -24,7 +27,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
 
     // Load initial data
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -47,6 +50,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       dataProvider.loadInventory(),
       dataProvider.loadBeanBags(),
       dataProvider.loadDashboardStats(),
+      dataProvider.loadShifts(),
+      dataProvider.loadOrders(),
     ]);
   }
 
@@ -123,6 +128,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             Tab(icon: Icon(Icons.dashboard), text: 'Dashboard & Monitor'),
             Tab(icon: Icon(Icons.shopping_bag), text: 'Articles & Prices'),
             Tab(icon: Icon(Icons.people), text: 'Employees & PINs'),
+            Tab(icon: Icon(Icons.assignment), text: 'Shifts & Cash'),
+            Tab(icon: Icon(Icons.receipt_long), text: 'Orders & Sales'),
           ],
         ),
       ),
@@ -132,6 +139,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           _buildDashboardTab(),
           _buildArticlesTab(),
           _buildEmployeesTab(),
+          _buildShiftsTab(),
+          _buildOrdersTab(),
         ],
       ),
     );
@@ -1792,5 +1801,929 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       await provider.deleteEmployee(employee.id);
       _refreshAllData();
     }
+  }
+
+  // ==================== SHIFTS TAB ====================
+  Widget _buildShiftsTab() {
+    final dataProvider = Provider.of<DataProvider>(context);
+    final theme = Theme.of(context);
+
+    // Find active shift
+    final activeShifts = dataProvider.shifts.where((s) => s.isOpen).toList();
+    final activeShift = activeShifts.isNotEmpty ? activeShifts.first : null;
+
+    // If no shifts are loaded, let's use a fallback for empty-state display
+    final displayShifts = dataProvider.shifts.isNotEmpty
+        ? dataProvider.shifts
+        : [
+            Shift(
+              id: 'mock-shift-1',
+              employeeId: 'mock-emp-1',
+              openingCash: 150.0,
+              openedAt: DateTime.now().subtract(const Duration(hours: 8)),
+            ),
+            Shift(
+              id: 'mock-shift-2',
+              employeeId: 'mock-emp-2',
+              openingCash: 100.0,
+              closingCash: 245.50,
+              openedAt: DateTime.now().subtract(const Duration(days: 1, hours: 8)),
+              closedAt: DateTime.now().subtract(const Duration(days: 1)),
+            ),
+          ];
+
+    return RefreshIndicator(
+      onRefresh: _refreshAllData,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16.0),
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Active Shift Card
+            Card(
+              elevation: 4,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              color: activeShift != null ? Colors.green[50] : Colors.amber[50],
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              activeShift != null ? Icons.lock_open : Icons.lock,
+                              color: activeShift != null ? Colors.green[700] : Colors.amber[800],
+                              size: 28,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              activeShift != null ? 'Active Cash Register Shift' : 'Cash Drawer Closed',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: activeShift != null ? Colors.green[900] : Colors.amber[900],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (activeShift != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.green[100],
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'OPEN',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green[800],
+                              ),
+                            ),
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.amber[100],
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'CLOSED',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.amber[800],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const Divider(height: 24),
+                    if (activeShift != null) ...[
+                      _buildActiveShiftDetails(activeShift, dataProvider),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () => _showCloseShiftDialog(activeShift, dataProvider),
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          label: const Text('Close Shift & Declare Closing Cash', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red[700],
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      const Text(
+                        'No shift is currently active. To start recording sales and tracking employee tasks, open a new cash shift.',
+                        style: TextStyle(fontSize: 13, height: 1.4),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () => _showOpenShiftDialog(dataProvider),
+                          icon: const Icon(Icons.add, color: Colors.white),
+                          label: const Text('Open New Shift (Start Till)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green[700],
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Shift History Header
+            Row(
+              children: [
+                const Icon(Icons.history, color: Colors.grey),
+                const SizedBox(width: 8),
+                Text(
+                  'Shift Logs & Cash Audits',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const Divider(),
+            const SizedBox(height: 8),
+
+            // Shifts list
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: displayShifts.length,
+              itemBuilder: (context, index) {
+                final shift = displayShifts[index];
+                final employee = dataProvider.employees.firstWhere(
+                  (e) => e.id == shift.employeeId,
+                  orElse: () => Employee(name: 'Staff Member', role: EmployeeRole.worker, pinHash: ''),
+                );
+
+                final diff = shift.closingCash != null ? (shift.closingCash! - shift.openingCash) : null;
+
+                return Card(
+                  margin: const EdgeInsets.symmetric(vertical: 6),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  child: ExpansionTile(
+                    leading: CircleAvatar(
+                      backgroundColor: shift.isOpen ? Colors.green[100] : Colors.grey[200],
+                      child: Icon(
+                        shift.isOpen ? Icons.lock_open : Icons.lock,
+                        color: shift.isOpen ? Colors.green[800] : Colors.grey[700],
+                      ),
+                    ),
+                    title: Text(
+                      'Shift by ${employee.name}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      'Opened: ${DateFormat('MMM d, h:mm a').format(shift.openedAt)}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: shift.isOpen ? Colors.green[50] : Colors.grey[100],
+                        border: Border.all(
+                          color: shift.isOpen ? Colors.green[300]! : Colors.grey[300]!,
+                        ),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        shift.isOpen ? 'Open' : 'Closed',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: shift.isOpen ? Colors.green[800] : Colors.grey[700],
+                        ),
+                      ),
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('Shift ID:'),
+                                Text(shift.id, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('Opening Cash:'),
+                                Text('\$${shift.openingCash.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('Closing Cash:'),
+                                Text(
+                                  shift.closingCash != null
+                                      ? '\$${shift.closingCash!.toStringAsFixed(2)}'
+                                      : 'Not closed yet',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: shift.closingCash != null ? Colors.black : Colors.red,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (diff != null) ...[
+                              const Divider(),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Recorded Net Intake:'),
+                                  Text(
+                                    '\$${diff.toStringAsFixed(2)}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: diff >= 0 ? Colors.green[800] : Colors.red[800],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('Closed At:'),
+                                Text(
+                                  shift.closedAt != null
+                                      ? DateFormat('MMM d, h:mm a').format(shift.closedAt!)
+                                      : 'Active',
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      )
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveShiftDetails(Shift shift, DataProvider dataProvider) {
+    final employee = dataProvider.employees.firstWhere(
+      (e) => e.id == shift.employeeId,
+      orElse: () => Employee(name: 'Staff Member', role: EmployeeRole.worker, pinHash: ''),
+    );
+
+    // Calculate current shift income based on actual orders for this shift
+    final shiftOrders = dataProvider.orders.where((o) => o.shiftId == shift.id).toList();
+    final double shiftSales = shiftOrders.fold(0.0, (sum, order) => sum + order.total);
+    final expectedDrawerValue = shift.openingCash + shiftSales;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Opened By:', style: TextStyle(color: Colors.black54)),
+            Text(employee.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Opened At:', style: TextStyle(color: Colors.black54)),
+            Text(DateFormat('MMM d, h:mm a').format(shift.openedAt)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Opening Cash (Till Float):', style: TextStyle(color: Colors.black54)),
+            Text('\$${shift.openingCash.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Shift Sales (POS + App):', style: TextStyle(color: Colors.black54)),
+            Text('\$${shiftSales.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+          ],
+        ),
+        const Divider(),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Expected Drawer Total:', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
+            Text('\$${expectedDrawerValue.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _showOpenShiftDialog(DataProvider provider) {
+    final cashController = TextEditingController(text: '100.00');
+    final employeeSelector = ValueNotifier<String>('');
+
+    if (provider.employees.isNotEmpty) {
+      employeeSelector.value = provider.employees.first.id;
+      cashController.text = provider.employees.first.defaultOpeningCash.toStringAsFixed(2);
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Open New Shift / Till'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (provider.employees.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      value: employeeSelector.value,
+                      decoration: const InputDecoration(labelText: 'Opening Operator / Employee'),
+                      items: provider.employees.map((e) {
+                        return DropdownMenuItem(value: e.id, child: Text(e.name));
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            employeeSelector.value = val;
+                            final selectedEmp = provider.employees.firstWhere((e) => e.id == val);
+                            cashController.text = selectedEmp.defaultOpeningCash.toStringAsFixed(2);
+                          });
+                        }
+                      },
+                    ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: cashController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Opening Cash Float (\$)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green[700]),
+                  onPressed: () async {
+                    final cashFloat = double.tryParse(cashController.text) ?? 100.0;
+                    final empId = employeeSelector.value.isNotEmpty
+                        ? employeeSelector.value
+                        : (provider.employees.isNotEmpty ? provider.employees.first.id : 'temp-emp-id');
+
+                    final newShift = Shift(
+                      employeeId: empId,
+                      openingCash: cashFloat,
+                    );
+
+                    await provider.createShift(newShift);
+                    if (mounted) {
+                      Navigator.pop(context);
+                      _refreshAllData();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Shift started successfully! Cash till open.')),
+                      );
+                    }
+                  },
+                  child: const Text('Start Shift', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showCloseShiftDialog(Shift shift, DataProvider provider) {
+    // Automatically calculate shift sales
+    final shiftOrders = provider.orders.where((o) => o.shiftId == shift.id).toList();
+    final double shiftSales = shiftOrders.fold(0.0, (sum, order) => sum + order.total);
+    final expectedDrawerValue = shift.openingCash + shiftSales;
+
+    final cashController = TextEditingController(text: expectedDrawerValue.toStringAsFixed(2));
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Close Active Shift'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Expected Cash in Drawer: \$${expectedDrawerValue.toStringAsFixed(2)}'),
+              const SizedBox(height: 4),
+              const Text(
+                'Please count the drawer and enter the actual physical cash amount below to audit any discrepancies.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: cashController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Actual Closing Cash (\$)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red[700]),
+              onPressed: () async {
+                final cashClose = double.tryParse(cashController.text) ?? expectedDrawerValue;
+                final updatedShift = shift.copyWith(
+                  closedAt: DateTime.now(),
+                  closingCash: cashClose,
+                );
+
+                await provider.updateShift(updatedShift);
+                if (mounted) {
+                  Navigator.pop(context);
+                  _refreshAllData();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Shift closed successfully! Variance: \$${(cashClose - expectedDrawerValue).toStringAsFixed(2)}'
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Close Shift', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ==================== ORDERS TAB ====================
+  Widget _buildOrdersTab() {
+    final dataProvider = Provider.of<DataProvider>(context);
+
+    // Filters
+    final String searchVal = _searchController.text.toLowerCase();
+
+    // Fallbacks if orders list is empty
+    final displayOrders = dataProvider.orders.isNotEmpty
+        ? dataProvider.orders
+        : [
+            Order(
+              id: 'mock-order-1',
+              shiftId: 'mock-shift-1',
+              employeeId: 'mock-emp-1',
+              source: OrderSource.pos,
+              total: 11.80,
+              createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+              status: OrderStatus.completed,
+              items: [
+                OrderItem(
+                  orderId: 'mock-order-1',
+                  articleName: 'Cappuccino Double',
+                  unitPrice: 4.80,
+                  quantity: 2,
+                ),
+                OrderItem(
+                  orderId: 'mock-order-1',
+                  articleName: 'Croissant Butter',
+                  unitPrice: 2.20,
+                  quantity: 1,
+                ),
+              ],
+            ),
+            Order(
+              id: 'mock-order-2',
+              shiftId: 'mock-shift-1',
+              employeeId: 'mock-emp-1',
+              source: OrderSource.clientApp,
+              total: 8.00,
+              createdAt: DateTime.now().subtract(const Duration(hours: 3)),
+              status: OrderStatus.pending,
+              items: [
+                OrderItem(
+                  orderId: 'mock-order-2',
+                  articleName: 'Espresso Single Shot',
+                  unitPrice: 3.50,
+                  quantity: 2,
+                ),
+                OrderItem(
+                  orderId: 'mock-order-2',
+                  articleName: 'Organic Orange Juice',
+                  unitPrice: 1.00,
+                  quantity: 1,
+                ),
+              ],
+            ),
+          ];
+
+    final filteredOrders = displayOrders.where((order) {
+      // Basic search filter by ID or by included items
+      final matchesSearch = order.id.toLowerCase().contains(searchVal) ||
+          order.items.any((item) => item.articleName.toLowerCase().contains(searchVal));
+      return matchesSearch;
+    }).toList();
+
+    return Column(
+      children: [
+        // Filter & Simulate Bar
+        Container(
+          padding: const EdgeInsets.all(12.0),
+          color: Colors.brown[50],
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  decoration: const InputDecoration(
+                    hintText: 'Search orders by ID or items...',
+                    prefixIcon: Icon(Icons.search),
+                    fillColor: Colors.white,
+                    filled: true,
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onChanged: (val) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton.icon(
+                onPressed: () => _showSimulateOrderDialog(dataProvider),
+                icon: const Icon(Icons.add_shopping_cart, color: Colors.white),
+                label: const Text('New simulated POS sale', style: TextStyle(color: Colors.white)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.brown,
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Orders List View
+        Expanded(
+          child: filteredOrders.isEmpty
+              ? const Center(child: Text('No order transactions found.'))
+              : ListView.builder(
+                  itemCount: filteredOrders.length,
+                  itemBuilder: (context, index) {
+                    final order = filteredOrders[index];
+                    final employee = dataProvider.employees.firstWhere(
+                      (e) => e.id == order.employeeId,
+                      orElse: () => Employee(name: 'POS Register', role: EmployeeRole.worker, pinHash: ''),
+                    );
+
+                    return Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      child: ExpansionTile(
+                        leading: CircleAvatar(
+                          backgroundColor: order.source == OrderSource.pos ? Colors.blue[100] : Colors.purple[100],
+                          foregroundColor: order.source == OrderSource.pos ? Colors.blue[800] : Colors.purple[800],
+                          child: Icon(order.source == OrderSource.pos ? Icons.computer : Icons.phone_android),
+                        ),
+                        title: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Order #${order.id.substring(0, 8)}',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              '\$${order.total.toStringAsFixed(2)}',
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
+                            ),
+                          ],
+                        ),
+                        subtitle: Row(
+                          children: [
+                            Text(
+                              DateFormat('MMM d, h:mm a').format(order.createdAt),
+                              style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            ),
+                            const SizedBox(width: 8),
+                            _buildStatusBadge(order.status),
+                          ],
+                        ),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Responsible Staff:', style: TextStyle(color: Colors.grey)),
+                                    Text(employee.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Order Source:', style: TextStyle(color: Colors.grey)),
+                                    Text(order.sourceDisplayName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                                const Divider(height: 24),
+                                const Text(
+                                  'Ordered Items:',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.brown),
+                                ),
+                                const SizedBox(height: 8),
+                                ...order.items.map((item) {
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 4.0),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text('${item.articleName} x ${item.quantity}'),
+                                        Text('\$${item.totalPrice.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w500)),
+                                      ],
+                                    ),
+                                  );
+                                }),
+                              ],
+                            ),
+                          )
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatusBadge(OrderStatus status) {
+    Color bgColor = Colors.grey[200]!;
+    Color textColor = Colors.grey[800]!;
+
+    if (status == OrderStatus.completed) {
+      bgColor = Colors.green[50]!;
+      textColor = Colors.green[800]!;
+    } else if (status == OrderStatus.pending) {
+      bgColor = Colors.amber[50]!;
+      textColor = Colors.amber[800]!;
+    } else if (status == OrderStatus.cancelled) {
+      bgColor = Colors.red[50]!;
+      textColor = Colors.red[800]!;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        status.name.toUpperCase(),
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: textColor),
+      ),
+    );
+  }
+
+  void _showSimulateOrderDialog(DataProvider provider) {
+    final Map<String, int> selectedQuantities = {};
+    OrderSource selectedSource = OrderSource.pos;
+    OrderStatus selectedStatus = OrderStatus.completed;
+    String selectedEmployeeId = provider.employees.isNotEmpty ? provider.employees.first.id : 'temp-emp-id';
+
+    // Filter active items or show defaults
+    final displayArticles = provider.articles.isNotEmpty
+        ? provider.articles
+        : [
+            Article(id: 'mock-art-1', name: 'Espresso Single Shot', price: 3.50, category: ArticleCategory.coffee, requiresCoffee: true),
+            Article(id: 'mock-art-2', name: 'Cappuccino Double', price: 4.80, category: ArticleCategory.coffee, requiresCoffee: true),
+            Article(id: 'mock-art-3', name: 'Croissant Butter', price: 3.20, category: ArticleCategory.food, requiresCoffee: false),
+            Article(id: 'mock-art-4', name: 'Organic Orange Juice', price: 4.50, category: ArticleCategory.beverage, requiresCoffee: false),
+          ];
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            double currentTotal = 0;
+            displayArticles.forEach((article) {
+              final qty = selectedQuantities[article.id] ?? 0;
+              currentTotal += qty * article.price;
+            });
+
+            return AlertDialog(
+              title: const Text('Simulate POS Customer checkout'),
+              content: SizedBox(
+                width: 450,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Source
+                      DropdownButtonFormField<OrderSource>(
+                        value: selectedSource,
+                        decoration: const InputDecoration(labelText: 'Order Source'),
+                        items: OrderSource.values.map((src) {
+                          return DropdownMenuItem(value: src, child: Text(src == OrderSource.pos ? 'POS Till' : 'Client Mobile App'));
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) setDialogState(() => selectedSource = val);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // Employee
+                      if (provider.employees.isNotEmpty)
+                        DropdownButtonFormField<String>(
+                          value: selectedEmployeeId,
+                          decoration: const InputDecoration(labelText: 'Selling Employee'),
+                          items: provider.employees.map((e) {
+                            return DropdownMenuItem(value: e.id, child: Text(e.name));
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) setDialogState(() => selectedEmployeeId = val);
+                          },
+                        ),
+                      const SizedBox(height: 12),
+
+                      const Text('Add Products to Cart:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown)),
+                      const SizedBox(height: 8),
+
+                      // Product lines
+                      ...displayArticles.map((article) {
+                        final qty = selectedQuantities[article.id] ?? 0;
+                        return Container(
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.brown[50]?.withOpacity(0.3),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(article.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+                                    Text('\$${article.price.toStringAsFixed(2)} each', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                                  ],
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.remove, size: 20, color: Colors.red),
+                                    onPressed: qty > 0
+                                        ? () => setDialogState(() {
+                                            selectedQuantities[article.id] = qty - 1;
+                                          })
+                                        : null,
+                                  ),
+                                  Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  IconButton(
+                                    icon: const Icon(Icons.add, size: 20, color: Colors.green),
+                                    onPressed: () => setDialogState(() {
+                                      selectedQuantities[article.id] = qty + 1;
+                                    }),
+                                  ),
+                                ],
+                              )
+                            ],
+                          ),
+                        );
+                      }),
+
+                      const Divider(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Cart Total Amount:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          Text('\$${currentTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.green)),
+                        ],
+                      )
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
+                  onPressed: currentTotal > 0
+                      ? () async {
+                          final activeShifts = provider.shifts.where((s) => s.isOpen).toList();
+                          final shiftId = activeShifts.isNotEmpty ? activeShifts.first.id : 'temp-shift-id';
+
+                          final orderId = Uuid().v4();
+                          final List<OrderItem> items = [];
+                          int totalCoffeeQuantity = 0;
+
+                          selectedQuantities.forEach((artId, qty) {
+                            if (qty > 0) {
+                              final art = displayArticles.firstWhere((a) => a.id == artId);
+                              items.add(OrderItem(
+                                orderId: orderId,
+                                articleId: artId,
+                                articleName: art.name,
+                                unitPrice: art.price,
+                                quantity: qty,
+                              ));
+                              if (art.requiresCoffee) {
+                                totalCoffeeQuantity += qty;
+                              }
+                            }
+                          });
+
+                          final newOrder = Order(
+                            id: orderId,
+                            shiftId: shiftId,
+                            employeeId: selectedEmployeeId,
+                            source: selectedSource,
+                            total: currentTotal,
+                            status: selectedStatus,
+                            items: items,
+                          );
+
+                          await provider.createOrder(newOrder);
+
+                          // Local simulation for bean bag counts to match DB triggers
+                          if (totalCoffeeQuantity > 0) {
+                            final activeBags = provider.activeBeanBags;
+                            if (activeBags.isNotEmpty) {
+                              final currentBag = activeBags.first;
+                              final updatedBag = currentBag.copyWith(
+                                coffeeCount: currentBag.coffeeCount + totalCoffeeQuantity,
+                              );
+                              await provider.updateBeanBag(updatedBag);
+                            } else {
+                              final newBag = BeanBag(
+                                employeeId: selectedEmployeeId,
+                                shiftId: shiftId,
+                                expectedYield: 60,
+                                coffeeCount: totalCoffeeQuantity,
+                              );
+                              await provider.createBeanBag(newBag);
+                            }
+                          }
+
+                          if (mounted) {
+                            Navigator.pop(context);
+                            _refreshAllData();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('POS simulated sale of \$${currentTotal.toStringAsFixed(2)} completed!'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          }
+                        }
+                      : null,
+                  child: const Text('Complete Sale', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 }

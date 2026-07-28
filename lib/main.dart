@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:admin_cafe/providers/auth_provider.dart';
 import 'package:admin_cafe/providers/data_provider.dart';
+import 'package:admin_cafe/providers/notifications_provider.dart';
 import 'package:admin_cafe/screens/login_screen.dart';
 
 void main() async {
@@ -34,6 +35,7 @@ class MyApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => DataProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationsProvider()),
       ],
       child: MaterialApp(
         title: 'Cafe Admin Pro',

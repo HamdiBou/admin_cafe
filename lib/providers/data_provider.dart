@@ -6,6 +6,7 @@ import '../models/order.dart';
 import '../models/shift.dart';
 import '../models/bean_bag.dart';
 import '../models/inventory.dart';
+import '../models/settings_item.dart';
 import '../services/supabase_service.dart';
 
 class DataProvider with ChangeNotifier {
@@ -37,11 +38,17 @@ class DataProvider with ChangeNotifier {
   bool _inventoryLoading = false;
   RealtimeChannel? _inventoryChannel;
   
+  // Settings
+  List<SettingsItem> _settings = [];
+  bool _settingsLoading = false;
+
   // Dashboard
   Map<String, dynamic> _dashboardStats = {};
   bool _dashboardLoading = false;
 
   // Getters
+  List<SettingsItem> get settings => _settings;
+  bool get settingsLoading => _settingsLoading;
   List<Article> get articles => _articles;
   bool get articlesLoading => _articlesLoading;
   
@@ -381,6 +388,50 @@ class DataProvider with ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('Error deleting inventory item: $e');
+      return false;
+    }
+  }
+
+  // ==================== SETTINGS ====================
+
+  Future<void> loadSettings() async {
+    _settingsLoading = true;
+    notifyListeners();
+    try {
+      _settings = await _supabaseService.getSettings();
+    } catch (e) {
+      debugPrint('Error loading settings: $e');
+    } finally {
+      _settingsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<SettingsItem?> updateSettingsItem(SettingsItem item) async {
+    try {
+      final updated = await _supabaseService.updateSettings(item);
+      final index = _settings.indexWhere((s) => s.key == item.key);
+      if (index != -1) {
+        _settings[index] = updated;
+      } else {
+        _settings.add(updated);
+      }
+      notifyListeners();
+      return updated;
+    } catch (e) {
+      debugPrint('Error saving setting: $e');
+      return null;
+    }
+  }
+
+  Future<bool> deleteSettingsItem(String key) async {
+    try {
+      await _supabaseService.deleteSettings(key);
+      _settings.removeWhere((s) => s.key == key);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('Error deleting setting: $e');
       return false;
     }
   }

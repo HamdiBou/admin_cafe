@@ -1,10 +1,12 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/foundation.dart';
 import '../models/article.dart';
 import '../models/employee.dart';
 import '../models/order.dart';
 import '../models/shift.dart';
 import '../models/bean_bag.dart';
 import '../models/inventory.dart';
+import '../models/settings_item.dart';
 
 class SupabaseService {
   static final SupabaseService _instance = SupabaseService._internal();
@@ -12,6 +14,17 @@ class SupabaseService {
   SupabaseService._internal();
 
   SupabaseClient get client => Supabase.instance.client;
+
+  Future<void> _deleteWithFKCheck(String table, String id) async {
+    try {
+      await client.from(table).delete().eq('id', id);
+    } on PostgrestException catch (e) {
+      if (e.code == '23503' || e.message.contains('foreign key constraint')) {
+        throw 'Cannot delete this record because it is referenced elsewhere in the system. Consider deactivating it instead by toggling "active" status.';
+      }
+      rethrow;
+    }
+  }
 
   // ==================== ARTICLES ====================
   
@@ -44,7 +57,7 @@ class SupabaseService {
   }
 
   Future<void> deleteArticle(String id) async {
-    await client.from('articles').delete().eq('id', id);
+    await _deleteWithFKCheck('articles', id);
   }
 
   // ==================== EMPLOYEES ====================
@@ -78,7 +91,7 @@ class SupabaseService {
   }
 
   Future<void> deleteEmployee(String id) async {
-    await client.from('employees').delete().eq('id', id);
+    await _deleteWithFKCheck('employees', id);
   }
 
   // ==================== ORDERS ====================
@@ -119,7 +132,6 @@ class SupabaseService {
       );
     }
 
-    // Merge items into returned order
     final jsonWithItems = Map<String, dynamic>.from(response);
     jsonWithItems['order_items'] = savedItems.map((e) => e.toJson()).toList();
     return Order.fromJson(jsonWithItems);
@@ -209,7 +221,6 @@ class SupabaseService {
     return BeanBag.fromJson(response);
   }
 
-  // Real-time subscription for bean bags
   RealtimeChannel subscribeToBeanBags(Function(List<BeanBag>) onUpdate) {
     return client
         .channel('bean_bags_changes')
@@ -255,10 +266,9 @@ class SupabaseService {
   }
 
   Future<void> deleteInventoryItem(String id) async {
-    await client.from('inventory').delete().eq('id', id);
+    await _deleteWithFKCheck('inventory', id);
   }
 
-  // Real-time subscription for inventory
   RealtimeChannel subscribeToInventory(Function(List<InventoryItem>) onUpdate) {
     return client
         .channel('inventory_changes')
@@ -272,6 +282,28 @@ class SupabaseService {
           },
         )
         .subscribe();
+  }
+
+  // ==================== SETTINGS ====================
+
+  Future<List<SettingsItem>> getSettings() async {
+    final response = await client
+        .from('settings')
+        .select();
+    return (response as List).map((json) => SettingsItem.fromJson(json)).toList();
+  }
+
+  Future<SettingsItem> updateSettings(SettingsItem item) async {
+    final response = await client
+        .from('settings')
+        .upsert(item.toJson())
+        .select()
+        .single();
+    return SettingsItem.fromJson(response);
+  }
+
+  Future<void> deleteSettings(String key) async {
+    await client.from('settings').delete().eq('key', key);
   }
 
   // ==================== DASHBOARD STATS ====================

@@ -50,6 +50,9 @@ dependencies:
   # UUID generation
   uuid: ^4.5.1
 
+  # Data visualization / charts
+  fl_chart: ^0.66.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

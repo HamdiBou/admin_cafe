@@ -4,13 +4,20 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../providers/auth_provider.dart';
 import '../providers/data_provider.dart';
+import '../providers/notifications_provider.dart';
 import '../models/article.dart';
 import '../models/employee.dart';
 import '../models/bean_bag.dart';
 import '../models/inventory.dart';
 import '../models/shift.dart';
 import '../models/order.dart';
+
 import 'login_screen.dart';
+import 'notifications_panel.dart';
+import 'settings_tab.dart';
+import 'analytics_tab.dart';
+import 'inventory_tab.dart';
+import 'bean_bags_tab.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -23,14 +30,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   late TabController _tabController;
   final _searchController = TextEditingController();
   String _selectedCategoryFilter = 'All';
+  bool _filterActiveOnly = false; // Filter active/inactive articles
+
+  // Filters for Orders tab
+  String _selectedEmployeeIdFilter = 'All';
+  String _selectedShiftIdFilter = 'All';
+  String _selectedStatusFilter = 'All';
+  DateTimeRange? _orderDateRangeFilter;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    // 9 Tabs in the Admin Panel
+    _tabController = TabController(length: 9, vsync: this);
 
-    // Load initial data
+    // Start Realtime PostgreSQL Notifications Subscription
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<NotificationsProvider>(context, listen: false).startSubscriptions();
       _refreshAllData();
     });
   }
@@ -58,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
+    final notifProvider = Provider.of<NotificationsProvider>(context);
     final theme = Theme.of(context);
 
     // Redirect to login if logged out
@@ -71,10 +88,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }
 
     return Scaffold(
+      endDrawer: const NotificationsEndDrawer(),
       appBar: AppBar(
         title: Row(
           children: [
-            const Icon(Icons.coffee, color: Colors.white),
+            const Icon(Icons.coffee_maker, color: Colors.white, size: 28),
             const SizedBox(width: 8),
             Text(
               'Cafe Manager Pro',
@@ -87,6 +105,47 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         ),
         backgroundColor: Colors.brown[800],
         actions: [
+          // Notifications Bell Icon Trigger
+          Builder(
+            builder: (context) {
+              return Stack(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.notifications, color: Colors.white, size: 28),
+                    tooltip: 'Notifications Feed',
+                    onPressed: () {
+                      Scaffold.of(context).openEndDrawer();
+                    },
+                  ),
+                  if (notifProvider.unreadCount > 0)
+                    Positioned(
+                      right: 4,
+                      top: 4,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 16,
+                          minHeight: 16,
+                        ),
+                        child: Text(
+                          '${notifProvider.unreadCount}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white),
             tooltip: 'Refresh Data',
@@ -115,21 +174,27 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             icon: const Icon(Icons.logout, color: Colors.white),
             tooltip: 'Sign Out',
             onPressed: () {
+              Provider.of<NotificationsProvider>(context, listen: false).stopSubscriptions();
               authProvider.logout();
             },
           ),
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
           labelColor: Colors.amber[400],
           unselectedLabelColor: Colors.white70,
           indicatorColor: Colors.amber[400],
           tabs: const [
-            Tab(icon: Icon(Icons.dashboard), text: 'Dashboard & Monitor'),
-            Tab(icon: Icon(Icons.shopping_bag), text: 'Articles & Prices'),
-            Tab(icon: Icon(Icons.people), text: 'Employees & PINs'),
-            Tab(icon: Icon(Icons.assignment), text: 'Shifts & Cash'),
-            Tab(icon: Icon(Icons.receipt_long), text: 'Orders & Sales'),
+            Tab(icon: Icon(Icons.dashboard), text: 'Dashboard'),
+            Tab(icon: Icon(Icons.shopping_bag), text: 'Articles'),
+            Tab(icon: Icon(Icons.people), text: 'Employees'),
+            Tab(icon: Icon(Icons.inventory_2), text: 'Inventory'),
+            Tab(icon: Icon(Icons.assignment), text: 'Shifts'),
+            Tab(icon: Icon(Icons.receipt_long), text: 'POS Orders'),
+            Tab(icon: Icon(Icons.circle_notifications), text: 'Bean Bags'),
+            Tab(icon: Icon(Icons.settings), text: 'Settings'),
+            Tab(icon: Icon(Icons.analytics), text: 'Insights Dashboard'),
           ],
         ),
       ),
@@ -139,8 +204,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           _buildDashboardTab(),
           _buildArticlesTab(),
           _buildEmployeesTab(),
+          const InventoryTab(),
           _buildShiftsTab(),
           _buildOrdersTab(),
+          const BeanBagsTab(),
+          const SettingsTab(),
+          const AnalyticsTab(),
         ],
       ),
     );
@@ -152,12 +221,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final theme = Theme.of(context);
     final stats = dataProvider.dashboardStats;
 
-    // Use stats, if empty use fallback for nice demonstration
     final double todayIncome = (stats['todayIncome'] as num?)?.toDouble() ?? 320.50;
     final double weekIncome = (stats['weekIncome'] as num?)?.toDouble() ?? 2240.00;
     final double monthIncome = (stats['monthIncome'] as num?)?.toDouble() ?? 8960.00;
 
-    // Low stock warnings
     final lowStockItems = dataProvider.lowStockItems;
     final activeBags = dataProvider.activeBeanBags;
     final flaggedBags = dataProvider.beanBags.where((b) => b.flagged).toList();
@@ -170,7 +237,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Income Cards Row
             Row(
               children: [
                 Expanded(
@@ -203,28 +269,22 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 24),
 
-            // Main dashboard split
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Left Column: Stock & Beans Monitoring
                 Expanded(
                   flex: 3,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // 1KG BEANS MONITORING (The core request)
                       _buildBeansMonitoringSection(activeBags, flaggedBags, dataProvider),
                       const SizedBox(height: 24),
-
-                      // STOCK / INVENTORY NOTIFICATIONS
                       _buildStockSection(lowStockItems, dataProvider),
                     ],
                   ),
                 ),
                 const SizedBox(width: 16),
 
-                // Right Column: Notifications & Quick Actions
                 Expanded(
                   flex: 2,
                   child: Column(
@@ -298,7 +358,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   ) {
     final theme = Theme.of(context);
 
-    // Fallback data for bean bags if empty (very helpful in empty-state testing)
     final displayActiveBags = activeBags.isNotEmpty
         ? activeBags
         : [
@@ -318,7 +377,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               employeeId: 'mock-id-2',
               shiftId: 'mock-shift-2',
               expectedYield: 60,
-              coffeeCount: 45, // deviation is ABS(45-60) = 15. 15 / 60 = 25% > 10% tolerance (Flagged)
+              coffeeCount: 45,
               startedAt: DateTime.now().subtract(const Duration(days: 1, hours: 4)),
               endedAt: DateTime.now().subtract(const Duration(days: 1)),
               flagged: true,
@@ -360,14 +419,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             const Divider(),
             const SizedBox(height: 8),
 
-            // Active Bean Bags Title
             const Text(
               'Active Bean Bag (Running Period)',
               style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87, fontSize: 14),
             ),
             const SizedBox(height: 8),
 
-            // Active Bag Cards
             ...displayActiveBags.map((bag) {
               final yieldPct = bag.yieldPercentage;
               final employee = provider.employees.firstWhere(
@@ -375,7 +432,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 orElse: () => Employee(name: 'Worker', role: EmployeeRole.worker, pinHash: ''),
               );
 
-              // Warning if coffee sold is approaching or exceeds expected yield
               final approachingYield = (bag.coffeeCount / bag.expectedYield) > 0.9;
 
               return Container(
@@ -463,7 +519,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 8),
 
-            // Flagged Bags List
             if (displayFlaggedBags.isEmpty)
               const Center(
                 child: Padding(
@@ -479,7 +534,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 );
 
                 final deviation = (bag.coffeeCount - bag.expectedYield).abs();
-                final devPct = (deviation / bag.expectedYield) * 100;
+                final devPct = bag.expectedYield > 0 ? (deviation / bag.expectedYield) * 100 : 0.0;
                 final isUnder = bag.coffeeCount < bag.expectedYield;
 
                 return Container(
@@ -533,7 +588,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   Widget _buildStockSection(List<InventoryItem> lowStockItems, DataProvider provider) {
     final theme = Theme.of(context);
 
-    // Fallback data for stock
     final displayInventory = provider.inventory.isNotEmpty
         ? provider.inventory
         : [
@@ -548,12 +602,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               quantity: 12.0,
               unit: 'cups',
               minThreshold: 50.0,
-            ),
-            InventoryItem(
-              articleId: 'mock-art-3',
-              quantity: 85.0,
-              unit: 'liters',
-              minThreshold: 30.0,
             ),
           ];
 
@@ -584,7 +632,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ],
                 ),
                 TextButton.icon(
-                  onPressed: () => _showAddInventoryItemDialog(provider),
+                  onPressed: () {
+                    _tabController.animateTo(3);
+                  },
                   icon: const Icon(Icons.edit, size: 18),
                   label: const Text('Manage Stock'),
                   style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
@@ -607,7 +657,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 final article = provider.articles.firstWhere(
                   (a) => a.id == item.articleId,
                   orElse: () => Article(
-                    name: item.articleId == 'mock-art-1' ? 'Coffee Beans (House Blend)' : 'Paper Cups (12oz)',
+                    name: item.articleName ?? 'Product',
                     price: 25.0,
                     category: ArticleCategory.coffee,
                   ),
@@ -641,13 +691,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         ),
                       ),
                       ElevatedButton(
-                        onPressed: () => _showRefillDialog(item, article.name, provider),
+                        onPressed: () {
+                          _tabController.animateTo(3);
+                        },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.orange[700],
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         ),
-                        child: const Text('Refill'),
+                        child: const Text('Update'),
                       ),
                     ],
                   ),
@@ -761,29 +812,24 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   // ==================== ARTICLES TAB ====================
   Widget _buildArticlesTab() {
     final dataProvider = Provider.of<DataProvider>(context);
-    final theme = Theme.of(context);
 
-    // Search and category filters
     var filteredArticles = dataProvider.articles.where((article) {
       final matchesSearch = article.name.toLowerCase().contains(_searchController.text.toLowerCase());
       final matchesCategory = _selectedCategoryFilter == 'All' ||
           article.categoryDisplayName == _selectedCategoryFilter;
-      return matchesSearch && matchesCategory;
+      final matchesActive = !_filterActiveOnly || article.active;
+      return matchesSearch && matchesCategory && matchesActive;
     }).toList();
 
-    // Fallback articles for display if empty
     if (dataProvider.articles.isEmpty && _searchController.text.isEmpty && _selectedCategoryFilter == 'All') {
       filteredArticles = [
         Article(name: 'Espresso Single Shot', price: 3.50, category: ArticleCategory.coffee, requiresCoffee: true),
         Article(name: 'Cappuccino Double', price: 4.80, category: ArticleCategory.coffee, requiresCoffee: true),
-        Article(name: 'Croissant Butter', price: 3.20, category: ArticleCategory.food, requiresCoffee: false),
-        Article(name: 'Organic Orange Juice', price: 4.50, category: ArticleCategory.beverage, requiresCoffee: false),
       ];
     }
 
     return Column(
       children: [
-        // Filter Bar
         Container(
           padding: const EdgeInsets.all(12.0),
           color: Colors.brown[50],
@@ -822,6 +868,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 }).toList(),
               ),
               const SizedBox(width: 12),
+              FilterChip(
+                label: const Text('Active Only'),
+                selected: _filterActiveOnly,
+                onSelected: (val) {
+                  setState(() {
+                    _filterActiveOnly = val;
+                  });
+                },
+              ),
+              const SizedBox(width: 12),
               ElevatedButton.icon(
                 onPressed: () => _showAddArticleDialog(dataProvider),
                 icon: const Icon(Icons.add),
@@ -835,7 +891,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
         ),
 
-        // Articles List Table
         Expanded(
           child: filteredArticles.isEmpty
               ? const Center(child: Text('No articles found matching criteria.'))
@@ -873,7 +928,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                   color: Colors.brown[100],
                                   borderRadius: BorderRadius.circular(4),
                                 ),
-                                child: const Text('Coffee Bean Tracker', style: TextStyle(fontSize: 11, color: Colors.brown)),
+                                child: Text('Yield: ${article.expectedYield}', style: const TextStyle(fontSize: 11, color: Colors.brown)),
                               ),
                           ],
                         ),
@@ -908,13 +963,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   Widget _buildEmployeesTab() {
     final dataProvider = Provider.of<DataProvider>(context);
 
-    // Fallback list of employees if none in DB
     var displayEmployees = dataProvider.employees;
     if (displayEmployees.isEmpty) {
       displayEmployees = [
         Employee(name: 'Alex Johnson', role: EmployeeRole.admin, pinHash: 'hashed_1234', defaultOpeningCash: 150.00),
         Employee(name: 'Sarah Smith', role: EmployeeRole.worker, pinHash: 'hashed_4321', defaultOpeningCash: 100.00),
-        Employee(name: 'Marco Rossi', role: EmployeeRole.worker, pinHash: 'hashed_0000', defaultOpeningCash: 100.00),
       ];
     }
 
@@ -964,11 +1017,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Role: ${employee.roleDisplayName} • Status: ${employee.active ? 'Active' : 'Inactive'}'),
+                      Text('Role: ${employee.roleDisplayName} • Username: ${employee.username ?? "None"} • Status: ${employee.active ? 'Active' : 'Inactive'}'),
                       const SizedBox(height: 2),
-                      // Displaying FC (opening target / base cash)
                       Text(
-                        'FC (Default Opening Target): \$${employee.defaultOpeningCash.toStringAsFixed(2)}',
+                        'Opening Cash: \$${employee.defaultOpeningCash.toStringAsFixed(2)} • Opening Float: \$${employee.defaultOpeningFloat.toStringAsFixed(2)}',
                         style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.grey),
                       ),
                     ],
@@ -978,7 +1030,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     children: [
                       IconButton(
                         icon: const Icon(Icons.password, color: Colors.orange),
-                        tooltip: 'Change Login PIN',
+                        tooltip: 'Change Login PIN / Username',
                         onPressed: () => _showChangePinDialog(employee, dataProvider),
                       ),
                       IconButton(
@@ -1000,9 +1052,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // ==================== INTERACTION DIALOGS & METHDS ====================
+  // ==================== INTERACTION DIALOGS & METHODS ====================
 
-  // Start Bean Bag
   void _showStartBeanBagDialog(DataProvider provider) {
     final yieldController = TextEditingController(text: '60');
     final employeeSelector = ValueNotifier<String>('');
@@ -1082,7 +1133,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // Close Bean Bag
   void _closeBeanBag(BeanBag bag, DataProvider provider) async {
     final updated = bag.copyWith(endedAt: DateTime.now());
     final success = await provider.updateBeanBag(updated);
@@ -1099,9 +1149,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }
   }
 
-  // Acknowledge flagged bean bag
   void _acknowledgeFlag(BeanBag bag, DataProvider provider) async {
-    final updated = bag.copyWith(flagged: false); // clears flag from notification
+    final updated = bag.copyWith(flagged: false);
     final success = await provider.updateBeanBag(updated);
     if (success && mounted) {
       _refreshAllData();
@@ -1111,135 +1160,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }
   }
 
-  // Refill stock
-  void _showRefillDialog(InventoryItem item, String itemName, DataProvider provider) {
-    final qtyController = TextEditingController(text: '10');
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text('Refill $itemName'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Current quantity: ${item.quantity} ${item.unit}'),
-              const SizedBox(height: 12),
-              TextField(
-                controller: qtyController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: 'Quantity to add (${item.unit})',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-              onPressed: () async {
-                final valToAdd = double.tryParse(qtyController.text) ?? 10.0;
-                final updated = item.copyWith(quantity: item.quantity + valToAdd);
-                await provider.updateInventoryItem(updated);
-                if (mounted) {
-                  Navigator.pop(context);
-                  _refreshAllData();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Stock successfully refilled!')),
-                  );
-                }
-              },
-              child: const Text('Add to Stock', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  // Add Inventory Item Dialog
-  void _showAddInventoryItemDialog(DataProvider provider) {
-    final qtyController = TextEditingController();
-    final thresholdController = TextEditingController();
-    final unitController = TextEditingController(text: 'kg');
-    String selectedArticleId = provider.articles.isNotEmpty ? provider.articles.first.id : '';
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Manage Stock Configuration'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (provider.articles.isNotEmpty)
-                    DropdownButtonFormField<String>(
-                      value: selectedArticleId.isNotEmpty ? selectedArticleId : provider.articles.first.id,
-                      decoration: const InputDecoration(labelText: 'Select Article'),
-                      items: provider.articles.map((a) {
-                        return DropdownMenuItem(value: a.id, child: Text(a.name));
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() {
-                            selectedArticleId = val;
-                          });
-                        }
-                      },
-                    ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: qtyController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Current Stock Qty'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: thresholdController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Low Stock Alarm Threshold'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: unitController,
-                    decoration: const InputDecoration(labelText: 'Unit (e.g. kg, cups, liters)'),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                ElevatedButton(
-                  onPressed: () async {
-                    final articleId = selectedArticleId.isNotEmpty
-                        ? selectedArticleId
-                        : (provider.articles.isNotEmpty ? provider.articles.first.id : 'temp');
-
-                    final newItem = InventoryItem(
-                      articleId: articleId,
-                      quantity: double.tryParse(qtyController.text) ?? 5.0,
-                      minThreshold: double.tryParse(thresholdController.text) ?? 10.0,
-                      unit: unitController.text,
-                    );
-                    await provider.createInventoryItem(newItem);
-                    if (mounted) {
-                      Navigator.pop(context);
-                      _refreshAllData();
-                    }
-                  },
-                  child: const Text('Add'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // Simulate Sale
   void _showSimulateSaleDialog(DataProvider provider) {
     String selectedArticleId = provider.articles.isNotEmpty
         ? provider.articles.firstWhere((a) => a.requiresCoffee, orElse: () => provider.articles.first).id
@@ -1296,9 +1216,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     final articleId = selectedArticleId;
                     final article = provider.articles.firstWhere((a) => a.id == articleId);
 
-                    // Mock order increment
-                    // In real app, the trigger tr_increment_bean_bag_count handles it in PG.
-                    // To simulate locally when DB is mock or real, we also update the state locally:
                     if (article.requiresCoffee) {
                       final activeBags = provider.activeBeanBags;
                       if (activeBags.isNotEmpty) {
@@ -1308,7 +1225,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         );
                         await provider.updateBeanBag(updatedBag);
                       } else {
-                        // Create active bag first
                         final newBag = BeanBag(
                           employeeId: provider.employees.isNotEmpty ? provider.employees.first.id : 'temp-emp-id',
                           shiftId: 'temp-shift',
@@ -1337,10 +1253,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // Add Article Dialog
   void _showAddArticleDialog(DataProvider provider) {
     final nameController = TextEditingController();
     final priceController = TextEditingController();
+    final yieldController = TextEditingController(text: '60');
     bool requiresCoffee = false;
     ArticleCategory selectedCategory = ArticleCategory.coffee;
 
@@ -1393,6 +1309,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         });
                       },
                     ),
+                    if (requiresCoffee) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: yieldController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Expected Cup Yield'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1407,6 +1331,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       price: double.tryParse(priceController.text) ?? 0.0,
                       category: selectedCategory,
                       requiresCoffee: requiresCoffee,
+                      expectedYield: int.tryParse(yieldController.text) ?? 60,
                     );
                     await provider.createArticle(newArticle);
                     if (mounted) {
@@ -1424,12 +1349,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // Edit Article
   void _showEditArticleDialog(Article article, DataProvider provider) {
     final nameController = TextEditingController(text: article.name);
     final priceController = TextEditingController(text: article.price.toString());
+    final yieldController = TextEditingController(text: article.expectedYield.toString());
     bool requiresCoffee = article.requiresCoffee;
     ArticleCategory selectedCategory = article.category;
+    bool isActive = article.active;
 
     showDialog(
       context: context,
@@ -1480,6 +1406,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         });
                       },
                     ),
+                    if (requiresCoffee) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: yieldController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Expected Cup Yield'),
+                      ),
+                    ],
+                    SwitchListTile(
+                      title: const Text('Active Status'),
+                      value: isActive,
+                      onChanged: (val) {
+                        setDialogState(() {
+                          isActive = val;
+                        });
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -1493,6 +1436,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       price: double.tryParse(priceController.text) ?? article.price,
                       category: selectedCategory,
                       requiresCoffee: requiresCoffee,
+                      expectedYield: int.tryParse(yieldController.text) ?? article.expectedYield,
+                      active: isActive,
                     );
                     await provider.updateArticle(updated);
                     if (mounted) {
@@ -1510,7 +1455,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // Delete Article
   void _deleteArticle(Article article, DataProvider provider) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -1531,16 +1475,33 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
 
     if (confirm == true) {
-      await provider.deleteArticle(article.id);
-      _refreshAllData();
+      try {
+        await provider.deleteArticle(article.id);
+        _refreshAllData();
+      } catch (e) {
+        if (mounted) {
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Error Deleting'),
+              content: Text(e.toString()),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
+              ],
+            ),
+          );
+        }
+      }
     }
   }
 
-  // Add Employee
   void _showAddEmployeeDialog(DataProvider provider) {
     final nameController = TextEditingController();
     final pinController = TextEditingController();
-    final fcController = TextEditingController(text: '100.00');
+    final usernameController = TextEditingController();
+    final passwordController = TextEditingController();
+    final floatController = TextEditingController(text: '0.00');
+    final cashController = TextEditingController(text: '100.00');
     EmployeeRole selectedRole = EmployeeRole.worker;
 
     showDialog(
@@ -1583,16 +1544,39 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       obscureText: true,
                       maxLength: 6,
                       decoration: const InputDecoration(
-                        labelText: 'Initial Quick PIN (Numeric)',
+                        labelText: 'Initial Quick PIN (Numeric - Write-only)',
                         counterText: '',
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
-                      controller: fcController,
+                      controller: usernameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Login Username (Admin only - Write-only)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: passwordController,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Login Password (Admin only - Write-only)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: floatController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
-                        labelText: 'FC / Default Opening Cash (\$)',
+                        labelText: 'Default Opening Float (\$)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: cashController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Default Opening Cash (\$)',
                       ),
                     ),
                   ],
@@ -1605,15 +1589,18 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   onPressed: () async {
                     if (nameController.text.isEmpty || pinController.text.isEmpty) return;
 
-                    // Simple hash formatting matching auth provider
                     final hashedPin = 'hashed_${pinController.text}';
-                    final defaultCash = double.tryParse(fcController.text) ?? 100.0;
+                    final defaultCash = double.tryParse(cashController.text) ?? 100.0;
+                    final defaultFloat = double.tryParse(floatController.text) ?? 0.0;
 
                     final newEmp = Employee(
                       name: nameController.text,
                       role: selectedRole,
                       pinHash: hashedPin,
                       defaultOpeningCash: defaultCash,
+                      defaultOpeningFloat: defaultFloat,
+                      username: usernameController.text.isNotEmpty ? usernameController.text : null,
+                      passwordHash: passwordController.text.isNotEmpty ? 'hashed_${passwordController.text}' : null,
                     );
 
                     await provider.createEmployee(newEmp);
@@ -1632,10 +1619,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // Edit Employee
   void _showEditEmployeeDialog(Employee employee, DataProvider provider) {
     final nameController = TextEditingController(text: employee.name);
-    final fcController = TextEditingController(text: employee.defaultOpeningCash.toString());
+    final floatController = TextEditingController(text: employee.defaultOpeningFloat.toString());
+    final cashController = TextEditingController(text: employee.defaultOpeningCash.toString());
     EmployeeRole selectedRole = employee.role;
     bool isActive = employee.active;
 
@@ -1674,10 +1661,18 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     ),
                     const SizedBox(height: 12),
                     TextField(
-                      controller: fcController,
+                      controller: floatController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
-                        labelText: 'FC / Default Opening Target (\$)',
+                        labelText: 'Default Opening Float (\$)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: cashController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Default Opening Cash (\$)',
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1701,7 +1696,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     final updated = employee.copyWith(
                       name: nameController.text,
                       role: selectedRole,
-                      defaultOpeningCash: double.tryParse(fcController.text) ?? employee.defaultOpeningCash,
+                      defaultOpeningFloat: double.tryParse(floatController.text) ?? employee.defaultOpeningFloat,
+                      defaultOpeningCash: double.tryParse(cashController.text) ?? employee.defaultOpeningCash,
                       active: isActive,
                     );
                     await provider.updateEmployee(updated);
@@ -1720,19 +1716,21 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // Change PIN Dialog
   void _showChangePinDialog(Employee employee, DataProvider provider) {
     final pinController = TextEditingController();
+    final usernameController = TextEditingController(text: employee.username ?? '');
+    final passwordController = TextEditingController();
+
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text('Change PIN for ${employee.name}'),
+          title: Text('Reset Credentials for ${employee.name}'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Enter a new 4 to 6-digit numeric login PIN.',
+                'Enter credentials below to update employee login security details.',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(height: 12),
@@ -1742,9 +1740,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 maxLength: 6,
                 obscureText: true,
                 decoration: const InputDecoration(
-                  labelText: 'New PIN',
-                  border: OutlineInputBorder(),
+                  labelText: 'New Quick PIN (Numeric - Leave blank to keep)',
                   counterText: '',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: usernameController,
+                decoration: const InputDecoration(
+                  labelText: 'Username (Admin access only)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'New Password (Admin only - Leave blank to keep)',
                 ),
               ),
             ],
@@ -1754,22 +1766,25 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
               onPressed: () async {
-                if (pinController.text.length < 4) return;
+                final newHash = pinController.text.isNotEmpty ? 'hashed_${pinController.text}' : employee.pinHash;
+                final newPassword = passwordController.text.isNotEmpty ? 'hashed_${passwordController.text}' : employee.passwordHash;
 
-                // Formulate the formatted hashed PIN hash
-                final newHash = 'hashed_${pinController.text}';
-                final updated = employee.copyWith(pinHash: newHash);
+                final updated = employee.copyWith(
+                  pinHash: newHash,
+                  username: usernameController.text.isNotEmpty ? usernameController.text : null,
+                  passwordHash: newPassword,
+                );
 
                 await provider.updateEmployee(updated);
                 if (mounted) {
                   Navigator.pop(context);
                   _refreshAllData();
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('PIN updated successfully!')),
+                    const SnackBar(content: Text('Credentials updated successfully!')),
                   );
                 }
               },
-              child: const Text('Update PIN', style: TextStyle(color: Colors.white)),
+              child: const Text('Update', style: TextStyle(color: Colors.white)),
             ),
           ],
         );
@@ -1777,7 +1792,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // Delete Employee
   void _deleteEmployee(Employee employee, DataProvider provider) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -1798,8 +1812,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
 
     if (confirm == true) {
-      await provider.deleteEmployee(employee.id);
-      _refreshAllData();
+      try {
+        await provider.deleteEmployee(employee.id);
+        _refreshAllData();
+      } catch (e) {
+        if (mounted) {
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Cannot Delete Record'),
+              content: Text(e.toString()),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
+              ],
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -1808,11 +1837,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final dataProvider = Provider.of<DataProvider>(context);
     final theme = Theme.of(context);
 
-    // Find active shift
     final activeShifts = dataProvider.shifts.where((s) => s.isOpen).toList();
     final activeShift = activeShifts.isNotEmpty ? activeShifts.first : null;
 
-    // If no shifts are loaded, let's use a fallback for empty-state display
     final displayShifts = dataProvider.shifts.isNotEmpty
         ? dataProvider.shifts
         : [
@@ -1821,14 +1848,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               employeeId: 'mock-emp-1',
               openingCash: 150.0,
               openedAt: DateTime.now().subtract(const Duration(hours: 8)),
-            ),
-            Shift(
-              id: 'mock-shift-2',
-              employeeId: 'mock-emp-2',
-              openingCash: 100.0,
-              closingCash: 245.50,
-              openedAt: DateTime.now().subtract(const Duration(days: 1, hours: 8)),
-              closedAt: DateTime.now().subtract(const Duration(days: 1)),
             ),
           ];
 
@@ -1840,7 +1859,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Active Shift Card
             Card(
               elevation: 4,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1877,29 +1895,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               color: Colors.green[100],
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Text(
+                            child: const Text(
                               'OPEN',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.green[800],
-                              ),
-                            ),
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.amber[100],
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              'CLOSED',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.amber[800],
-                              ),
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green),
                             ),
                           ),
                       ],
@@ -1908,18 +1906,26 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     if (activeShift != null) ...[
                       _buildActiveShiftDetails(activeShift, dataProvider),
                       const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: () => _showCloseShiftDialog(activeShift, dataProvider),
-                          icon: const Icon(Icons.close, color: Colors.white),
-                          label: const Text('Close Shift & Declare Closing Cash', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red[700],
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () => _showCloseShiftDialog(activeShift, dataProvider),
+                              icon: const Icon(Icons.close, color: Colors.white),
+                              label: const Text('Close Shift', style: TextStyle(color: Colors.white)),
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.red[700]),
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () => _forceCloseShift(activeShift, dataProvider),
+                              icon: const Icon(Icons.power_settings_new, color: Colors.white),
+                              label: const Text('Force-Close Stuck Shift', style: TextStyle(color: Colors.white)),
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.deepOrange),
+                            ),
+                          ),
+                        ],
                       ),
                     ] else ...[
                       const Text(
@@ -1932,12 +1938,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         child: ElevatedButton.icon(
                           onPressed: () => _showOpenShiftDialog(dataProvider),
                           icon: const Icon(Icons.add, color: Colors.white),
-                          label: const Text('Open New Shift (Start Till)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green[700],
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
+                          label: const Text('Open New Shift', style: TextStyle(color: Colors.white)),
+                          style: ElevatedButton.styleFrom(backgroundColor: Colors.green[700]),
                         ),
                       ),
                     ],
@@ -1947,7 +1949,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 24),
 
-            // Shift History Header
             Row(
               children: [
                 const Icon(Icons.history, color: Colors.grey),
@@ -1963,7 +1964,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             const Divider(),
             const SizedBox(height: 8),
 
-            // Shifts list
             ListView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -1996,22 +1996,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       'Opened: ${DateFormat('MMM d, h:mm a').format(shift.openedAt)}',
                       style: const TextStyle(fontSize: 12),
                     ),
-                    trailing: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: shift.isOpen ? Colors.green[50] : Colors.grey[100],
-                        border: Border.all(
-                          color: shift.isOpen ? Colors.green[300]! : Colors.grey[300]!,
-                        ),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        shift.isOpen ? 'Open' : 'Closed',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: shift.isOpen ? Colors.green[800] : Colors.grey[700],
-                        ),
+                    trailing: Text(
+                      shift.isOpen ? 'Open' : 'Closed',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: shift.isOpen ? Colors.green[800] : Colors.grey[700],
                       ),
                     ),
                     children: [
@@ -2099,7 +2089,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       orElse: () => Employee(name: 'Staff Member', role: EmployeeRole.worker, pinHash: ''),
     );
 
-    // Calculate current shift income based on actual orders for this shift
     final shiftOrders = dataProvider.orders.where((o) => o.shiftId == shift.id).toList();
     final double shiftSales = shiftOrders.fold(0.0, (sum, order) => sum + order.total);
     final expectedDrawerValue = shift.openingCash + shiftSales;
@@ -2216,9 +2205,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     if (mounted) {
                       Navigator.pop(context);
                       _refreshAllData();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Shift started successfully! Cash till open.')),
-                      );
                     }
                   },
                   child: const Text('Start Shift', style: TextStyle(color: Colors.white)),
@@ -2232,7 +2218,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   void _showCloseShiftDialog(Shift shift, DataProvider provider) {
-    // Automatically calculate shift sales
     final shiftOrders = provider.orders.where((o) => o.shiftId == shift.id).toList();
     final double shiftSales = shiftOrders.fold(0.0, (sum, order) => sum + order.total);
     final expectedDrawerValue = shift.openingCash + shiftSales;
@@ -2249,11 +2234,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Expected Cash in Drawer: \$${expectedDrawerValue.toStringAsFixed(2)}'),
-              const SizedBox(height: 4),
-              const Text(
-                'Please count the drawer and enter the actual physical cash amount below to audit any discrepancies.',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
               const SizedBox(height: 16),
               TextField(
                 controller: cashController,
@@ -2280,13 +2260,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 if (mounted) {
                   Navigator.pop(context);
                   _refreshAllData();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Shift closed successfully! Variance: \$${(cashClose - expectedDrawerValue).toStringAsFixed(2)}'
-                      ),
-                    ),
-                  );
                 }
               },
               child: const Text('Close Shift', style: TextStyle(color: Colors.white)),
@@ -2297,15 +2270,25 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
+  void _forceCloseShift(Shift shift, DataProvider provider) async {
+    final updated = shift.copyWith(
+      closedAt: DateTime.now(),
+      closingCash: shift.openingCash,
+    );
+    final success = await provider.updateShift(updated);
+    if (success && mounted) {
+      _refreshAllData();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Shift force-closed successfully!')),
+      );
+    }
+  }
+
   // ==================== ORDERS TAB ====================
   Widget _buildOrdersTab() {
     final dataProvider = Provider.of<DataProvider>(context);
 
-    // Filters
-    final String searchVal = _searchController.text.toLowerCase();
-
-    // Fallbacks if orders list is empty
-    final displayOrders = dataProvider.orders.isNotEmpty
+    final baseOrders = dataProvider.orders.isNotEmpty
         ? dataProvider.orders
         : [
             Order(
@@ -2323,85 +2306,174 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   unitPrice: 4.80,
                   quantity: 2,
                 ),
-                OrderItem(
-                  orderId: 'mock-order-1',
-                  articleName: 'Croissant Butter',
-                  unitPrice: 2.20,
-                  quantity: 1,
-                ),
-              ],
-            ),
-            Order(
-              id: 'mock-order-2',
-              shiftId: 'mock-shift-1',
-              employeeId: 'mock-emp-1',
-              source: OrderSource.clientApp,
-              total: 8.00,
-              createdAt: DateTime.now().subtract(const Duration(hours: 3)),
-              status: OrderStatus.pending,
-              items: [
-                OrderItem(
-                  orderId: 'mock-order-2',
-                  articleName: 'Espresso Single Shot',
-                  unitPrice: 3.50,
-                  quantity: 2,
-                ),
-                OrderItem(
-                  orderId: 'mock-order-2',
-                  articleName: 'Organic Orange Juice',
-                  unitPrice: 1.00,
-                  quantity: 1,
-                ),
               ],
             ),
           ];
 
-    final filteredOrders = displayOrders.where((order) {
-      // Basic search filter by ID or by included items
-      final matchesSearch = order.id.toLowerCase().contains(searchVal) ||
-          order.items.any((item) => item.articleName.toLowerCase().contains(searchVal));
-      return matchesSearch;
+    // Compute filtered list of orders
+    final query = _searchController.text.toLowerCase();
+    final filteredOrders = baseOrders.where((order) {
+      // 1. Search Query
+      final matchesSearch = order.id.toLowerCase().contains(query) ||
+          order.items.any((item) => item.articleName.toLowerCase().contains(query));
+      if (!matchesSearch) return false;
+
+      // 2. Employee filter
+      if (_selectedEmployeeIdFilter != 'All' && order.employeeId != _selectedEmployeeIdFilter) {
+        return false;
+      }
+
+      // 3. Shift filter
+      if (_selectedShiftIdFilter != 'All' && order.shiftId != _selectedShiftIdFilter) {
+        return false;
+      }
+
+      // 4. Status filter
+      if (_selectedStatusFilter != 'All') {
+        if (order.status.name.toLowerCase() != _selectedStatusFilter.toLowerCase()) {
+          return false;
+        }
+      }
+
+      // 5. Date range filter
+      if (_orderDateRangeFilter != null) {
+        final start = _orderDateRangeFilter!.start;
+        final end = _orderDateRangeFilter!.end.add(const Duration(days: 1));
+        if (order.createdAt.isBefore(start) || order.createdAt.isAfter(end)) {
+          return false;
+        }
+      }
+
+      return true;
     }).toList();
 
     return Column(
       children: [
-        // Filter & Simulate Bar
+        // Filter bar & controls
         Container(
           padding: const EdgeInsets.all(12.0),
           color: Colors.brown[50],
-          child: Row(
+          child: Column(
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  decoration: const InputDecoration(
-                    hintText: 'Search orders by ID or items...',
-                    prefixIcon: Icon(Icons.search),
-                    fillColor: Colors.white,
-                    filled: true,
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: const InputDecoration(
+                        hintText: 'Search orders by ID or items...',
+                        prefixIcon: Icon(Icons.search),
+                        fillColor: Colors.white,
+                        filled: true,
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onChanged: (val) => setState(() {}),
+                    ),
                   ),
-                  onChanged: (val) => setState(() {}),
-                ),
+                  const SizedBox(width: 12),
+                  ElevatedButton.icon(
+                    onPressed: () => _showSimulateOrderDialog(dataProvider),
+                    icon: const Icon(Icons.add_shopping_cart, color: Colors.white),
+                    label: const Text('Simulate POS Sale', style: TextStyle(color: Colors.white)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.brown,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              ElevatedButton.icon(
-                onPressed: () => _showSimulateOrderDialog(dataProvider),
-                icon: const Icon(Icons.add_shopping_cart, color: Colors.white),
-                label: const Text('New simulated POS sale', style: TextStyle(color: Colors.white)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.brown,
+              const SizedBox(height: 8),
+              // Horizontal filters row
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    // Date Filter Button
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await showDateRangePicker(
+                          context: context,
+                          initialDateRange: _orderDateRangeFilter,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null) {
+                          setState(() {
+                            _orderDateRangeFilter = picked;
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.date_range, size: 16),
+                      label: Text(
+                        _orderDateRangeFilter == null
+                            ? 'All Dates'
+                            : '${DateFormat('MM/dd').format(_orderDateRangeFilter!.start)} - ${DateFormat('MM/dd').format(_orderDateRangeFilter!.end)}',
+                      ),
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.brown[900]),
+                    ),
+                    if (_orderDateRangeFilter != null)
+                      IconButton(
+                        icon: const Icon(Icons.clear, size: 16, color: Colors.red),
+                        onPressed: () => setState(() => _orderDateRangeFilter = null),
+                      ),
+                    const SizedBox(width: 8),
+
+                    // Employee Dropdown
+                    DropdownButton<String>(
+                      value: _selectedEmployeeIdFilter,
+                      onChanged: (val) {
+                        if (val != null) setState(() => _selectedEmployeeIdFilter = val);
+                      },
+                      items: [
+                        const DropdownMenuItem(value: 'All', child: Text('All Employees')),
+                        ...dataProvider.employees.map(
+                          (e) => DropdownMenuItem(value: e.id, child: Text(e.name)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 12),
+
+                    // Shift Dropdown
+                    DropdownButton<String>(
+                      value: _selectedShiftIdFilter,
+                      onChanged: (val) {
+                        if (val != null) setState(() => _selectedShiftIdFilter = val);
+                      },
+                      items: [
+                        const DropdownMenuItem(value: 'All', child: Text('All Shifts')),
+                        ...dataProvider.shifts.map(
+                          (s) => DropdownMenuItem(
+                            value: s.id,
+                            child: Text('Shift ${s.id.substring(0, 8)}'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 12),
+
+                    // Status Dropdown
+                    DropdownButton<String>(
+                      value: _selectedStatusFilter,
+                      onChanged: (val) {
+                        if (val != null) setState(() => _selectedStatusFilter = val);
+                      },
+                      items: const [
+                        DropdownMenuItem(value: 'All', child: Text('All Statuses')),
+                        DropdownMenuItem(value: 'Completed', child: Text('Completed')),
+                        DropdownMenuItem(value: 'Pending', child: Text('Pending')),
+                        DropdownMenuItem(value: 'Cancelled', child: Text('Cancelled')),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
 
-        // Orders List View
         Expanded(
           child: filteredOrders.isEmpty
-              ? const Center(child: Text('No order transactions found.'))
+              ? const Center(child: Text('No matching order transactions found.'))
               : ListView.builder(
                   itemCount: filteredOrders.length,
                   itemBuilder: (context, index) {
@@ -2413,7 +2485,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
                     return Card(
                       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       child: ExpansionTile(
                         leading: CircleAvatar(
                           backgroundColor: order.source == OrderSource.pos ? Colors.blue[100] : Colors.purple[100],
@@ -2504,9 +2575,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     } else if (status == OrderStatus.pending) {
       bgColor = Colors.amber[50]!;
       textColor = Colors.amber[800]!;
-    } else if (status == OrderStatus.cancelled) {
-      bgColor = Colors.red[50]!;
-      textColor = Colors.red[800]!;
     }
 
     return Container(
@@ -2525,17 +2593,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void _showSimulateOrderDialog(DataProvider provider) {
     final Map<String, int> selectedQuantities = {};
     OrderSource selectedSource = OrderSource.pos;
-    OrderStatus selectedStatus = OrderStatus.completed;
     String selectedEmployeeId = provider.employees.isNotEmpty ? provider.employees.first.id : 'temp-emp-id';
 
-    // Filter active items or show defaults
     final displayArticles = provider.articles.isNotEmpty
         ? provider.articles
         : [
             Article(id: 'mock-art-1', name: 'Espresso Single Shot', price: 3.50, category: ArticleCategory.coffee, requiresCoffee: true),
             Article(id: 'mock-art-2', name: 'Cappuccino Double', price: 4.80, category: ArticleCategory.coffee, requiresCoffee: true),
-            Article(id: 'mock-art-3', name: 'Croissant Butter', price: 3.20, category: ArticleCategory.food, requiresCoffee: false),
-            Article(id: 'mock-art-4', name: 'Organic Orange Juice', price: 4.50, category: ArticleCategory.beverage, requiresCoffee: false),
           ];
 
     showDialog(
@@ -2550,14 +2614,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             });
 
             return AlertDialog(
-              title: const Text('Simulate POS Customer checkout'),
+              title: const Text('Simulate POS Customer Checkout'),
               content: SizedBox(
                 width: 450,
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Source
                       DropdownButtonFormField<OrderSource>(
                         value: selectedSource,
                         decoration: const InputDecoration(labelText: 'Order Source'),
@@ -2570,7 +2633,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       ),
                       const SizedBox(height: 8),
 
-                      // Employee
                       if (provider.employees.isNotEmpty)
                         DropdownButtonFormField<String>(
                           value: selectedEmployeeId,
@@ -2587,7 +2649,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       const Text('Add Products to Cart:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown)),
                       const SizedBox(height: 8),
 
-                      // Product lines
                       ...displayArticles.map((article) {
                         final qty = selectedQuantities[article.id] ?? 0;
                         return Container(
@@ -2679,13 +2740,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                             employeeId: selectedEmployeeId,
                             source: selectedSource,
                             total: currentTotal,
-                            status: selectedStatus,
+                            status: OrderStatus.completed,
                             items: items,
                           );
 
                           await provider.createOrder(newOrder);
 
-                          // Local simulation for bean bag counts to match DB triggers
                           if (totalCoffeeQuantity > 0) {
                             final activeBags = provider.activeBeanBags;
                             if (activeBags.isNotEmpty) {
@@ -2708,12 +2768,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           if (mounted) {
                             Navigator.pop(context);
                             _refreshAllData();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('POS simulated sale of \$${currentTotal.toStringAsFixed(2)} completed!'),
-                                backgroundColor: Colors.green,
-                              ),
-                            );
                           }
                         }
                       : null,

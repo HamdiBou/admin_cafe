@@ -14,8 +14,7 @@ class Article {
   final ArticleCategory category;
   final bool requiresCoffee;
   final bool active;
-  final DateTime createdAt;
-  final DateTime updatedAt;
+  final int expectedYield;
 
   Article({
     String? id,
@@ -24,11 +23,8 @@ class Article {
     required this.category,
     this.requiresCoffee = false,
     this.active = true,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-  })  : id = id ?? const Uuid().v4(),
-        createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now();
+    this.expectedYield = 60,
+  }) : id = id ?? const Uuid().v4();
 
   factory Article.fromJson(Map<String, dynamic> json) {
     return Article(
@@ -38,8 +34,7 @@ class Article {
       category: _parseCategory(json['category'] as String?),
       requiresCoffee: json['requires_coffee'] as bool? ?? false,
       active: json['active'] as bool? ?? true,
-      createdAt: DateTime.parse(json['created_at'] as String),
-      updatedAt: DateTime.parse(json['updated_at'] as String),
+      expectedYield: json['expected_yield'] as int? ?? 60,
     );
   }
 
@@ -51,8 +46,7 @@ class Article {
       'category': category.name,
       'requires_coffee': requiresCoffee,
       'active': active,
-      'created_at': createdAt.toIso8601String(),
-      'updated_at': updatedAt.toIso8601String(),
+      'expected_yield': expectedYield,
     };
   }
 
@@ -62,6 +56,7 @@ class Article {
     ArticleCategory? category,
     bool? requiresCoffee,
     bool? active,
+    int? expectedYield,
   }) {
     return Article(
       id: id,
@@ -70,8 +65,7 @@ class Article {
       category: category ?? this.category,
       requiresCoffee: requiresCoffee ?? this.requiresCoffee,
       active: active ?? this.active,
-      createdAt: createdAt,
-      updatedAt: DateTime.now(),
+      expectedYield: expectedYield ?? this.expectedYield,
     );
   }
 

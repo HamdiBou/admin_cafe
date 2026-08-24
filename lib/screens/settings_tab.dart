@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/data_provider.dart';
 import '../models/settings_item.dart';
+import '../widgets/responsive_layout.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key});
@@ -168,6 +169,7 @@ class _SettingsTabState extends State<SettingsTab> {
   Widget build(BuildContext context) {
     final dataProvider = Provider.of<DataProvider>(context);
     final settingsList = dataProvider.settings;
+    final isCompact = ResponsiveLayout.isCompact(context);
 
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
@@ -178,24 +180,46 @@ class _SettingsTabState extends State<SettingsTab> {
         Container(
           padding: const EdgeInsets.all(12.0),
           color: Colors.brown[50],
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Global App & POS JSONB Settings Editor',
-                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
-              ),
-              ElevatedButton.icon(
-                onPressed: () => _showEditSettingDialog(),
-                icon: const Icon(Icons.add),
-                label: const Text('Create Setting'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.brown,
-                  foregroundColor: Colors.white,
+          child: isCompact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Global App & POS JSONB Settings Editor',
+                      style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: () => _showEditSettingDialog(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Create Setting'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.brown,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Global App & POS JSONB Settings Editor',
+                        style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () => _showEditSettingDialog(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Create Setting'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.brown,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
         ),
         Expanded(
           child: settingsList.isEmpty
@@ -232,18 +256,21 @@ class _SettingsTabState extends State<SettingsTab> {
                             style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                           ),
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.edit, color: Colors.blue),
-                              onPressed: () => _showEditSettingDialog(item),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () => _deleteSetting(item.key),
-                            ),
-                          ],
+                        trailing: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 120),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit, color: Colors.blue),
+                                onPressed: () => _showEditSettingDialog(item),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete, color: Colors.red),
+                                onPressed: () => _deleteSetting(item.key),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../providers/data_provider.dart';
 import '../models/bean_bag.dart';
 import '../models/employee.dart';
+import '../widgets/responsive_layout.dart';
 
 class BeanBagsTab extends StatefulWidget {
   const BeanBagsTab({super.key});
@@ -40,6 +41,7 @@ class _BeanBagsTabState extends State<BeanBagsTab> {
   @override
   Widget build(BuildContext context) {
     final dataProvider = Provider.of<DataProvider>(context);
+    final isCompact = ResponsiveLayout.isCompact(context);
 
     final list = dataProvider.beanBags.where((bag) {
       return !_filterFlaggedOnly || bag.flagged;
@@ -50,34 +52,58 @@ class _BeanBagsTabState extends State<BeanBagsTab> {
         Container(
           padding: const EdgeInsets.all(12.0),
           color: Colors.brown[50],
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.circle, color: Colors.brown, size: 20),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Bean Bag running logs & Yield reports',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  FilterChip(
-                    label: const Text('Show Flagged Mismatches Only'),
-                    selected: _filterFlaggedOnly,
-                    onSelected: (val) {
-                      setState(() {
-                        _filterFlaggedOnly = val;
-                      });
-                    },
-                  ),
-                ],
-              )
-            ],
-          ),
+          child: isCompact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.circle, color: Colors.brown, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Bean Bag running logs & Yield reports',
+                            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    FilterChip(
+                      label: const Text('Show Flagged Mismatches Only'),
+                      selected: _filterFlaggedOnly,
+                      onSelected: (val) {
+                        setState(() {
+                          _filterFlaggedOnly = val;
+                        });
+                      },
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.circle, color: Colors.brown, size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          'Bean Bag running logs & Yield reports',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
+                        ),
+                      ],
+                    ),
+                    FilterChip(
+                      label: const Text('Show Flagged Mismatches Only'),
+                      selected: _filterFlaggedOnly,
+                      onSelected: (val) {
+                        setState(() {
+                          _filterFlaggedOnly = val;
+                        });
+                      },
+                    ),
+                  ],
+                ),
         ),
         Expanded(
           child: list.isEmpty
@@ -105,18 +131,22 @@ class _BeanBagsTabState extends State<BeanBagsTab> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      bag.isActive ? Icons.play_arrow_rounded : Icons.stop_rounded,
-                                      color: bag.isActive ? Colors.green : Colors.grey,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Responsible: ${employee.name}',
-                                      style: const TextStyle(fontWeight: FontWeight.bold),
-                                    ),
-                                  ],
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        bag.isActive ? Icons.play_arrow_rounded : Icons.stop_rounded,
+                                        color: bag.isActive ? Colors.green : Colors.grey,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Responsible: ${employee.name}',
+                                          style: const TextStyle(fontWeight: FontWeight.bold),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -148,16 +178,20 @@ class _BeanBagsTabState extends State<BeanBagsTab> {
                               ],
                             ),
                             const Divider(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 4,
+                              alignment: WrapAlignment.spaceBetween,
                               children: [
                                 Text('Coffee count sold: ${bag.coffeeCount} cups'),
                                 Text('Expected yield: ${bag.expectedYield} cups'),
                               ],
                             ),
                             const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 4,
+                              alignment: WrapAlignment.spaceBetween,
                               children: [
                                 Text(
                                   'Deviation mismatch: ${devPct.toStringAsFixed(1)}% (${isUnder ? 'Under-yield' : 'Over-yield'})',
@@ -173,8 +207,10 @@ class _BeanBagsTabState extends State<BeanBagsTab> {
                               ],
                             ),
                             const Divider(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.end,
                               children: [
                                 if (bag.isActive)
                                   ElevatedButton.icon(
@@ -186,7 +222,6 @@ class _BeanBagsTabState extends State<BeanBagsTab> {
                                       foregroundColor: Colors.brown[900],
                                     ),
                                   ),
-                                const SizedBox(width: 8),
                                 ElevatedButton.icon(
                                   onPressed: () => _unflagOrFlagBeanBag(bag, !bag.flagged),
                                   icon: Icon(bag.flagged ? Icons.check : Icons.flag, size: 14),

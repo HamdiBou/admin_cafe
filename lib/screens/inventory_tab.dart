@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../providers/data_provider.dart';
 import '../models/inventory.dart';
 import '../models/article.dart';
+import '../widgets/responsive_layout.dart';
+import '../l10n/app_localizations.dart';
 
 class InventoryTab extends StatefulWidget {
   const InventoryTab({super.key});
@@ -41,7 +43,7 @@ class _InventoryTabState extends State<InventoryTab> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: Text(item == null ? 'Configure Stock Item' : 'Edit Stock Item'),
+              title: Text(item == null ? AppLocalizations.of(context)!.configureStock : AppLocalizations.of(context)!.editStockItem),
               content: Form(
                 key: formKey,
                 child: SingleChildScrollView(
@@ -51,7 +53,7 @@ class _InventoryTabState extends State<InventoryTab> {
                       if (item == null && dataProvider.articles.isNotEmpty)
                         DropdownButtonFormField<String>(
                           value: selectedArticleId,
-                          decoration: const InputDecoration(labelText: 'Linked Article Product'),
+                          decoration: InputDecoration(labelText: AppLocalizations.of(context)!.linkedArticleProduct),
                           items: dataProvider.articles.map((a) {
                             return DropdownMenuItem(value: a.id, child: Text(a.name));
                           }).toList(),
@@ -65,7 +67,7 @@ class _InventoryTabState extends State<InventoryTab> {
                         )
                       else if (item != null) ...[
                         Text(
-                          'Updating stock for: ${item.articleName ?? 'Product'}',
+                          '${AppLocalizations.of(context)!.updatingStockFor} ${item.articleName ?? AppLocalizations.of(context)!.product}',
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                         const SizedBox(height: 12),
@@ -74,15 +76,15 @@ class _InventoryTabState extends State<InventoryTab> {
                       TextFormField(
                         controller: qtyController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(
-                          labelText: 'Quantity',
+                        decoration: InputDecoration(
+                          labelText: AppLocalizations.of(context)!.quantity,
                           border: OutlineInputBorder(),
                         ),
                         validator: (val) {
-                          if (val == null || val.trim().isEmpty) return 'Quantity is required';
+                          if (val == null || val.trim().isEmpty) return AppLocalizations.of(context)!.quantityRequired;
                           final numVal = double.tryParse(val);
-                          if (numVal == null) return 'Enter a valid number';
-                          if (numVal < 0) return 'Quantity must be positive';
+                          if (numVal == null) return AppLocalizations.of(context)!.enterValidNumber;
+                          if (numVal < 0) return AppLocalizations.of(context)!.quantityMustBePositive;
                           return null;
                         },
                       ),
@@ -90,27 +92,27 @@ class _InventoryTabState extends State<InventoryTab> {
                       TextFormField(
                         controller: thresholdController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(
-                          labelText: 'Min Alarm Threshold Limit',
+                        decoration: InputDecoration(
+                          labelText: AppLocalizations.of(context)!.minAlarmThresholdLimit,
                           border: OutlineInputBorder(),
                         ),
                         validator: (val) {
-                          if (val == null || val.trim().isEmpty) return 'Threshold is required';
+                          if (val == null || val.trim().isEmpty) return AppLocalizations.of(context)!.thresholdRequired;
                           final numVal = double.tryParse(val);
-                          if (numVal == null) return 'Enter a valid number';
-                          if (numVal < 0) return 'Threshold must be positive';
+                          if (numVal == null) return AppLocalizations.of(context)!.enterValidNumber;
+                          if (numVal < 0) return AppLocalizations.of(context)!.thresholdMustBePositive;
                           return null;
                         },
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: unitController,
-                        decoration: const InputDecoration(
-                          labelText: 'Unit (e.g. kg, cups, bags)',
+                        decoration: InputDecoration(
+                          labelText: AppLocalizations.of(context)!.unit,
                           border: OutlineInputBorder(),
                         ),
                         validator: (val) {
-                          if (val == null || val.trim().isEmpty) return 'Unit is required';
+                          if (val == null || val.trim().isEmpty) return AppLocalizations.of(context)!.unitRequired;
                           return null;
                         },
                       ),
@@ -118,14 +120,14 @@ class _InventoryTabState extends State<InventoryTab> {
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: reasonController,
-                          decoration: const InputDecoration(
-                            labelText: 'Adjustment Reason (Audit Trail)',
-                            hintText: 'e.g., physical count correction, waste',
+                          decoration: InputDecoration(
+                            labelText: AppLocalizations.of(context)!.adjustmentReason,
+                            hintText: AppLocalizations.of(context)!.adjustmentReasonHint,
                             border: OutlineInputBorder(),
                           ),
                           validator: (val) {
                             if (val == null || val.trim().isEmpty) {
-                              return 'An adjustment reason is required for manual changes';
+                              return AppLocalizations.of(context)!.adjustmentReasonRequired;
                             }
                             return null;
                           },
@@ -138,7 +140,7 @@ class _InventoryTabState extends State<InventoryTab> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                  child: Text(AppLocalizations.of(context)!.cancel),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -158,7 +160,7 @@ class _InventoryTabState extends State<InventoryTab> {
                         if (res != null && mounted) {
                           Navigator.pop(context);
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Inventory config created!')),
+                            SnackBar(content: Text(AppLocalizations.of(context)!.inventoryConfigCreated)),
                           );
                         }
                       } else {
@@ -172,14 +174,14 @@ class _InventoryTabState extends State<InventoryTab> {
                           Navigator.pop(context);
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Stock adjusted: reason "${reasonController.text}" logged successfully!'),
+                              content: Text('${AppLocalizations.of(context)!.stockAdjusted} "${reasonController.text}"'),
                             ),
                           );
                         }
                       }
                     }
                   },
-                  child: const Text('Save'),
+                  child: Text(AppLocalizations.of(context)!.save),
                 ),
               ],
             );
@@ -195,17 +197,17 @@ class _InventoryTabState extends State<InventoryTab> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Delete Inventory Config'),
-          content: const Text('Are you sure you want to delete this inventory level config?'),
+          title: Text(AppLocalizations.of(context)!.deleteInventoryConfig),
+          content: Text(AppLocalizations.of(context)!.deleteInventoryConfigConfirm),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(AppLocalizations.of(context)!.cancel),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Delete', style: TextStyle(color: Colors.white)),
+              child: Text(AppLocalizations.of(context)!.delete, style: TextStyle(color: Colors.white)),
             ),
           ],
         );
@@ -228,11 +230,12 @@ class _InventoryTabState extends State<InventoryTab> {
   @override
   Widget build(BuildContext context) {
     final dataProvider = Provider.of<DataProvider>(context);
+    final isCompact = ResponsiveLayout.isCompact(context);
 
     var filteredList = dataProvider.inventory.where((item) {
       final article = dataProvider.articles.firstWhere(
         (a) => a.id == item.articleId,
-        orElse: () => Article(name: item.articleName ?? '', price: 0, category: ArticleCategory.other),
+        orElse: () => Article(name: item.articleName ?? 'Unknown Product', price: 0, cost: 0, category: ArticleCategory.other),
       );
 
       final matchesSearch = article.name.toLowerCase().contains(_searchController.text.toLowerCase());
@@ -252,48 +255,91 @@ class _InventoryTabState extends State<InventoryTab> {
         Container(
           padding: const EdgeInsets.all(12.0),
           color: Colors.brown[50],
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  decoration: const InputDecoration(
-                    hintText: 'Search stock items...',
-                    prefixIcon: Icon(Icons.search),
-                    fillColor: Colors.white,
-                    filled: true,
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  onChanged: (val) => setState(() {}),
+          child: isCompact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: AppLocalizations.of(context)!.searchStockItems,
+                        prefixIcon: const Icon(Icons.search),
+                        fillColor: Colors.white,
+                        filled: true,
+                        border: OutlineInputBorder(),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onChanged: (val) => setState(() {}),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        FilterChip(
+                          label: Text(AppLocalizations.of(context)!.lowStockOnly),
+                          selected: _filterLowStockOnly,
+                          onSelected: (val) {
+                            setState(() {
+                              _filterLowStockOnly = val;
+                            });
+                          },
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: () => _showAddOrEditDialog(),
+                          icon: const Icon(Icons.add),
+                          label: Text(AppLocalizations.of(context)!.configureStock),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.brown,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: const InputDecoration(
+                          hintText: 'Search stock items...',
+                          prefixIcon: Icon(Icons.search),
+                          fillColor: Colors.white,
+                          filled: true,
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        onChanged: (val) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    FilterChip(
+                      label: const Text('Low Stock Only'),
+                      selected: _filterLowStockOnly,
+                      onSelected: (val) {
+                        setState(() {
+                          _filterLowStockOnly = val;
+                        });
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                    ElevatedButton.icon(
+                      onPressed: () => _showAddOrEditDialog(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Configure Stock'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.brown,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              FilterChip(
-                label: const Text('Low Stock Only'),
-                selected: _filterLowStockOnly,
-                onSelected: (val) {
-                  setState(() {
-                    _filterLowStockOnly = val;
-                  });
-                },
-              ),
-              const SizedBox(width: 12),
-              ElevatedButton.icon(
-                onPressed: () => _showAddOrEditDialog(),
-                icon: const Icon(Icons.add),
-                label: const Text('Configure Stock'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.brown,
-                  foregroundColor: Colors.white,
-                ),
-              ),
-            ],
-          ),
         ),
         Expanded(
           child: filteredList.isEmpty
-              ? const Center(child: Text('No stock items matched filter criteria.'))
+              ? Center(child: Text(AppLocalizations.of(context)!.noStockItemsMatched))
               : ListView.builder(
                   itemCount: filteredList.length,
                   itemBuilder: (context, index) {
@@ -303,6 +349,7 @@ class _InventoryTabState extends State<InventoryTab> {
                       orElse: () => Article(
                         name: item.articleName ?? 'Unknown Product',
                         price: 0,
+                        cost: 0,
                         category: ArticleCategory.other,
                       ),
                     );
@@ -322,39 +369,42 @@ class _InventoryTabState extends State<InventoryTab> {
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         subtitle: Text(
-                          'Stock Level: ${item.quantity} ${item.unit} • Threshold: ${item.minThreshold} ${item.unit}',
+                          '${AppLocalizations.of(context)!.stockLevel} ${item.quantity} ${item.unit} • ${AppLocalizations.of(context)!.threshold} ${item.minThreshold} ${item.unit}',
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isLow)
-                              Container(
-                                margin: const EdgeInsets.only(right: 12),
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: Colors.red[50],
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.red[300]!),
-                                ),
-                                child: Text(
-                                  'LOW STOCK',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.red[800],
+                        trailing: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 180),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isLow)
+                                Container(
+                                  margin: const EdgeInsets.only(right: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.red[50],
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: Colors.red[300]!),
+                                  ),
+                                  child: Text(
+                                    AppLocalizations.of(context)!.lowStock,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.red,
+                                    ),
                                   ),
                                 ),
+                              IconButton(
+                                icon: const Icon(Icons.edit, color: Colors.blue),
+                                tooltip: AppLocalizations.of(context)!.manualAdjustment,
+                                onPressed: () => _showAddOrEditDialog(item),
                               ),
-                            IconButton(
-                              icon: const Icon(Icons.edit, color: Colors.blue),
-                              tooltip: 'Manual Adjustment',
-                              onPressed: () => _showAddOrEditDialog(item),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () => _deleteInventoryItem(item.id),
-                            ),
-                          ],
+                              IconButton(
+                                icon: const Icon(Icons.delete, color: Colors.red),
+                                onPressed: () => _deleteInventoryItem(item.id),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );

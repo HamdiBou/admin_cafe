@@ -13,6 +13,7 @@ void main() {
         'id': 'test-article-id',
         'name': 'Matcha Latte',
         'price': 5.50,
+        'cost': 2.00,
         'category': 'beverage',
         'requires_coffee': false,
         'active': true,
@@ -24,12 +25,14 @@ void main() {
       expect(article.id, 'test-article-id');
       expect(article.name, 'Matcha Latte');
       expect(article.price, 5.50);
+      expect(article.cost, 2.00);
       expect(article.category, ArticleCategory.beverage);
       expect(article.requiresCoffee, false);
 
       final outJson = article.toJson();
       expect(outJson['name'], 'Matcha Latte');
       expect(outJson['price'], 5.50);
+      expect(outJson['cost'], 2.00);
     });
   });
 

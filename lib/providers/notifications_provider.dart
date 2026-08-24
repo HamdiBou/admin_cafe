@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/supabase_service.dart';
-import '../models/employee.dart';
 
 class CafeNotification {
   final String id;
@@ -136,7 +135,7 @@ class NotificationsProvider with ChangeNotifier {
               final closingCash = newRec['closing_cash'] ?? 0;
               addNotification(
                 title: "Shift Closed 🔒",
-                message: "Shift closed by $empName, closing cash: \$$closingCash",
+                message: "Shift closed by $empName, closing cash: $closingCash TND",
               );
             }
           },

@@ -11,6 +11,7 @@ class Article {
   final String id;
   final String name;
   final double price;
+  final double cost;
   final ArticleCategory category;
   final bool requiresCoffee;
   final bool active;
@@ -20,6 +21,7 @@ class Article {
     String? id,
     required this.name,
     required this.price,
+    required this.cost,
     required this.category,
     this.requiresCoffee = false,
     this.active = true,
@@ -31,6 +33,7 @@ class Article {
       id: json['id'] as String,
       name: json['name'] as String,
       price: (json['price'] as num).toDouble(),
+      cost: (json['cost'] as num?)?.toDouble() ?? 0.0,
       category: _parseCategory(json['category'] as String?),
       requiresCoffee: json['requires_coffee'] as bool? ?? false,
       active: json['active'] as bool? ?? true,
@@ -43,6 +46,7 @@ class Article {
       'id': id,
       'name': name,
       'price': price,
+      'cost': cost,
       'category': category.name,
       'requires_coffee': requiresCoffee,
       'active': active,
@@ -53,6 +57,7 @@ class Article {
   Article copyWith({
     String? name,
     double? price,
+    double? cost,
     ArticleCategory? category,
     bool? requiresCoffee,
     bool? active,
@@ -62,6 +67,7 @@ class Article {
       id: id,
       name: name ?? this.name,
       price: price ?? this.price,
+      cost: cost ?? this.cost,
       category: category ?? this.category,
       requiresCoffee: requiresCoffee ?? this.requiresCoffee,
       active: active ?? this.active,

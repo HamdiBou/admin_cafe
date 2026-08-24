@@ -5,14 +5,22 @@ import 'package:admin_cafe/providers/auth_provider.dart';
 import 'package:admin_cafe/providers/data_provider.dart';
 import 'package:admin_cafe/providers/notifications_provider.dart';
 import 'package:admin_cafe/screens/login_screen.dart';
+import 'package:admin_cafe/l10n/app_localizations.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase
-  // In production, these should come from environment variables or secure storage
-  const supabaseUrl = 'YOUR_SUPABASE_URL';
-  const supabaseAnonKey = 'YOUR_SUPABASE_ANON_KEY';
+  // Load environment variables
+  await dotenv.load(fileName: ".env");
+
+  // Initialize Supabase using environment variables
+  final supabaseUrl = dotenv.env['SUPABASE_URL'] ?? '';
+  final supabaseAnonKey = dotenv.env['SUPABASE_ANON_KEY'] ?? '';
+
+  if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
+    throw Exception('Supabase URL and Anon Key must be set in .env file');
+  }
 
   try {
     await Supabase.initialize(
@@ -20,7 +28,8 @@ void main() async {
       anonKey: supabaseAnonKey,
     );
   } catch (e) {
-    debugPrint('Supabase initialization bypassed or failed (expected in test/demo environments): $e');
+    debugPrint('Supabase initialization failed: $e');
+    rethrow;
   }
 
   runApp(const MyApp());
@@ -47,6 +56,8 @@ class MyApp extends StatelessWidget {
           ),
           useMaterial3: true,
         ),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: const LoginScreen(),
       ),
     );

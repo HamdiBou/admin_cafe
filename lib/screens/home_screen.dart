@@ -18,6 +18,7 @@ import 'settings_tab.dart';
 import 'analytics_tab.dart';
 import 'inventory_tab.dart';
 import 'bean_bags_tab.dart';
+import '../widgets/responsive_layout.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,8 +27,9 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _HomeScreenState extends State<HomeScreen> {
+  int _selectedIndex = 0;
+  bool _showNavigationRail = true; // Controls sidebar visibility
   final _searchController = TextEditingController();
   String _selectedCategoryFilter = 'All';
   bool _filterActiveOnly = false; // Filter active/inactive articles
@@ -39,21 +41,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   DateTimeRange? _orderDateRangeFilter;
 
   @override
-  void initState() {
-    super.initState();
-    // 9 Tabs in the Admin Panel
-    _tabController = TabController(length: 9, vsync: this);
-
-    // Start Realtime PostgreSQL Notifications Subscription
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<NotificationsProvider>(context, listen: false).startSubscriptions();
-      _refreshAllData();
-    });
-  }
-
-  @override
   void dispose() {
-    _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -76,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final authProvider = Provider.of<AuthProvider>(context);
     final notifProvider = Provider.of<NotificationsProvider>(context);
     final theme = Theme.of(context);
+    final isCompact = ResponsiveLayout.isCompact(context);
 
     // Redirect to login if logged out
     if (!authProvider.isLoggedIn) {
@@ -90,19 +79,34 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     return Scaffold(
       endDrawer: const NotificationsEndDrawer(),
       appBar: AppBar(
-        title: Row(
-          children: [
-            const Icon(Icons.coffee_maker, color: Colors.white, size: 28),
-            const SizedBox(width: 8),
-            Text(
-              'Cafe Manager Pro',
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
+        leading: IconButton(
+          icon: const Icon(Icons.menu, color: Colors.white),
+          tooltip: 'Menu',
+          onPressed: () {
+            setState(() => _showNavigationRail = !_showNavigationRail);
+          },
         ),
+        title: isCompact
+            ? Text(
+                'Cafe Manager Pro',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              )
+            : Row(
+                children: [
+                  const Icon(Icons.coffee_maker, color: Colors.white, size: 28),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Cafe Manager Pro',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
         backgroundColor: Colors.brown[800],
         actions: [
           // Notifications Bell Icon Trigger
@@ -151,25 +155,26 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             tooltip: 'Refresh Data',
             onPressed: _refreshAllData,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    authProvider.currentUser?.name ?? 'Admin',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    authProvider.currentUser?.roleDisplayName ?? 'Administrator',
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
-                  ),
-                ],
+          if (!isCompact)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      authProvider.currentUser?.name ?? 'Admin',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      authProvider.currentUser?.roleDisplayName ?? 'Administrator',
+                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           IconButton(
             icon: const Icon(Icons.logout, color: Colors.white),
             tooltip: 'Sign Out',
@@ -179,46 +184,103 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             },
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          labelColor: Colors.amber[400],
-          unselectedLabelColor: Colors.white70,
-          indicatorColor: Colors.amber[400],
-          tabs: const [
-            Tab(icon: Icon(Icons.dashboard), text: 'Dashboard'),
-            Tab(icon: Icon(Icons.shopping_bag), text: 'Articles'),
-            Tab(icon: Icon(Icons.people), text: 'Employees'),
-            Tab(icon: Icon(Icons.inventory_2), text: 'Inventory'),
-            Tab(icon: Icon(Icons.assignment), text: 'Shifts'),
-            Tab(icon: Icon(Icons.receipt_long), text: 'POS Orders'),
-            Tab(icon: Icon(Icons.circle_notifications), text: 'Bean Bags'),
-            Tab(icon: Icon(Icons.settings), text: 'Settings'),
-            Tab(icon: Icon(Icons.analytics), text: 'Insights Dashboard'),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
+              ),
+      body: Row(
         children: [
-          _buildDashboardTab(),
-          _buildArticlesTab(),
-          _buildEmployeesTab(),
-          const InventoryTab(),
-          _buildShiftsTab(),
-          _buildOrdersTab(),
-          const BeanBagsTab(),
-          const SettingsTab(),
-          const AnalyticsTab(),
+          if (_showNavigationRail) ...[
+            // Navigation Rail (Sidebar)
+            NavigationRail(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+              labelType: NavigationRailLabelType.all, // Show icons and labels
+              destinations: const [
+                // Dashboard
+                NavigationRailDestination(
+                  icon: Icon(Icons.dashboard),
+                  label: Text('Dashboard'),
+                ),
+                // Articles
+                NavigationRailDestination(
+                  icon: Icon(Icons.shopping_bag),
+                  label: Text('Articles'),
+                ),
+                // Employees
+                NavigationRailDestination(
+                  icon: Icon(Icons.people),
+                  label: Text('Employees'),
+                ),
+                // Inventory
+                NavigationRailDestination(
+                  icon: Icon(Icons.inventory_2),
+                  label: Text('Inventory'),
+                ),
+                // Shifts
+                NavigationRailDestination(
+                  icon: Icon(Icons.assignment),
+                  label: Text('Shifts'),
+                ),
+                // POS Orders
+                NavigationRailDestination(
+                  icon: Icon(Icons.receipt_long),
+                  label: Text('POS Orders'),
+                ),
+                // Bean Bags
+                NavigationRailDestination(
+                  icon: Icon(Icons.circle_notifications),
+                  label: Text('Bean Bags'),
+                ),
+                // Settings
+                NavigationRailDestination(
+                  icon: Icon(Icons.settings),
+                  label: Text('Settings'),
+                ),
+                // Insights Dashboard
+                NavigationRailDestination(
+                  icon: Icon(Icons.analytics),
+                  label: Text('Insights Dashboard'),
+                ),
+              ],
+            ),
+            // Vertical Divider
+            const VerticalDivider(thickness: 1, width: 1),
+          ],
+          // Expanded Body
+          Expanded(
+            child: _buildBodyForIndex(_selectedIndex),
+          ),
         ],
       ),
     );
   }
 
+  Widget _buildBodyForIndex(int index) {
+    switch (index) {
+      case 0:
+        return _buildDashboardTab();
+      case 1:
+        return _buildArticlesTab();
+      case 2:
+        return _buildEmployeesTab();
+      case 3:
+        return const InventoryTab();
+      case 4:
+        return _buildShiftsTab();
+      case 5:
+        return _buildOrdersTab();
+      case 6:
+        return const BeanBagsTab();
+      case 7:
+        return const SettingsTab();
+      case 8:
+        return const AnalyticsTab();
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
   // ==================== DASHBOARD & MONITORING TAB ====================
   Widget _buildDashboardTab() {
     final dataProvider = Provider.of<DataProvider>(context);
-    final theme = Theme.of(context);
     final stats = dataProvider.dashboardStats;
 
     final double todayIncome = (stats['todayIncome'] as num?)?.toDouble() ?? 320.50;
@@ -232,71 +294,100 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     return RefreshIndicator(
       onRefresh: _refreshAllData,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+        padding: ResponsiveLayout.pagePadding(context),
         physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _buildIncomeCard(
-                    title: "Today's Income",
-                    value: todayIncome,
-                    color: Colors.green[700]!,
-                    icon: Icons.today,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildIncomeCard(
-                    title: "Week's Income",
-                    value: weekIncome,
-                    color: Colors.blue[700]!,
-                    icon: Icons.date_range,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildIncomeCard(
-                    title: "Month's Income",
-                    value: monthIncome,
-                    color: Colors.purple[700]!,
-                    icon: Icons.calendar_month,
-                  ),
-                ),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cardWidth = ResponsiveLayout.cardWidth(constraints.maxWidth);
+
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    SizedBox(
+                      width: cardWidth,
+                      child: _buildIncomeCard(
+                        title: "Today's Income",
+                        value: todayIncome,
+                        color: Colors.green[700]!,
+                        icon: Icons.today,
+                      ),
+                    ),
+                    SizedBox(
+                      width: cardWidth,
+                      child: _buildIncomeCard(
+                        title: "Week's Income",
+                        value: weekIncome,
+                        color: Colors.blue[700]!,
+                        icon: Icons.date_range,
+                      ),
+                    ),
+                    SizedBox(
+                      width: cardWidth,
+                      child: _buildIncomeCard(
+                        title: "Month's Income",
+                        value: monthIncome,
+                        color: Colors.purple[700]!,
+                        icon: Icons.calendar_month,
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 24),
 
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Column(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 700;
+
+                if (compact) {
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildBeansMonitoringSection(activeBags, flaggedBags, dataProvider),
                       const SizedBox(height: 24),
                       _buildStockSection(lowStockItems, dataProvider),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-
-                Expanded(
-                  flex: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+                      const SizedBox(height: 24),
                       _buildNotificationsPanel(lowStockItems, flaggedBags),
                       const SizedBox(height: 16),
                       _buildQuickActionsPanel(dataProvider),
                     ],
-                  ),
-                ),
-              ],
+                  );
+                }
+
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildBeansMonitoringSection(activeBags, flaggedBags, dataProvider),
+                          const SizedBox(height: 24),
+                          _buildStockSection(lowStockItems, dataProvider),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildNotificationsPanel(lowStockItems, flaggedBags),
+                          const SizedBox(height: 16),
+                          _buildQuickActionsPanel(dataProvider),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -335,7 +426,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '\$${value.toStringAsFixed(2)}',
+                    '${value.toStringAsFixed(2)} TND',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -357,32 +448,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     DataProvider provider,
   ) {
     final theme = Theme.of(context);
+    final isCompact = ResponsiveLayout.isCompact(context, breakpoint: 520);
 
-    final displayActiveBags = activeBags.isNotEmpty
-        ? activeBags
-        : [
-            BeanBag(
-              employeeId: 'mock-id-1',
-              shiftId: 'mock-shift-1',
-              expectedYield: 60,
-              coffeeCount: 42,
-              startedAt: DateTime.now().subtract(const Duration(hours: 3)),
-            )
-          ];
-
-    final displayFlaggedBags = flaggedBags.isNotEmpty
-        ? flaggedBags
-        : [
-            BeanBag(
-              employeeId: 'mock-id-2',
-              shiftId: 'mock-shift-2',
-              expectedYield: 60,
-              coffeeCount: 45,
-              startedAt: DateTime.now().subtract(const Duration(days: 1, hours: 4)),
-              endedAt: DateTime.now().subtract(const Duration(days: 1)),
-              flagged: true,
-            )
-          ];
+    final displayActiveBags = activeBags;
+    final displayFlaggedBags = flaggedBags;
 
     return Card(
       elevation: 3,
@@ -392,30 +461,58 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.circle_notifications, color: Colors.brown, size: 28),
-                    const SizedBox(width: 8),
-                    Text(
-                      '1 Kg Bean Bag Monitoring',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.brown[900],
+            isCompact
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.circle_notifications, color: Colors.brown, size: 28),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '1 Kg Bean Bag Monitoring',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.brown[900],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
-                TextButton.icon(
-                  onPressed: () => _showStartBeanBagDialog(provider),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('New Bean Bag'),
-                  style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
-                ),
-              ],
-            ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: () => _showStartBeanBagDialog(provider),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('New Bean Bag'),
+                        style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.circle_notifications, color: Colors.brown, size: 28),
+                          const SizedBox(width: 8),
+                          Text(
+                            '1 Kg Bean Bag Monitoring',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.brown[900],
+                            ),
+                          ),
+                        ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _showStartBeanBagDialog(provider),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('New Bean Bag'),
+                        style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
+                      ),
+                    ],
+                  ),
             const Divider(),
             const SizedBox(height: 8),
 
@@ -425,11 +522,20 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 8),
 
-            ...displayActiveBags.map((bag) {
+            if (displayActiveBags.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Text('No active bean bags yet.'),
+                ),
+              )
+            else
+              ...displayActiveBags.map((bag) {
+              final cardCompact = MediaQuery.sizeOf(context).width < 420;
               final yieldPct = bag.yieldPercentage;
               final employee = provider.employees.firstWhere(
                 (e) => e.id == bag.employeeId,
-                orElse: () => Employee(name: 'Worker', role: EmployeeRole.worker, pinHash: ''),
+                orElse: () => Employee(name: 'Unassigned', role: EmployeeRole.worker, pinHash: ''),
               );
 
               final approachingYield = (bag.coffeeCount / bag.expectedYield) > 0.9;
@@ -447,22 +553,39 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Opened by: ${employee.name}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.brown),
-                        ),
-                        Text(
-                          'Started: ${DateFormat('jm').format(bag.startedAt)}',
-                          style: TextStyle(fontSize: 12, color: Colors.grey[700]),
-                        ),
-                      ],
-                    ),
+                    cardCompact
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Opened by: ${employee.name}',
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.brown),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Started: ${DateFormat('jm').format(bag.startedAt)}',
+                                style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Opened by: ${employee.name}',
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.brown),
+                              ),
+                              Text(
+                                'Started: ${DateFormat('jm').format(bag.startedAt)}',
+                                style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                              ),
+                            ],
+                          ),
                     const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      alignment: WrapAlignment.spaceBetween,
                       children: [
                         Text(
                           'Coffee Sold: ${bag.coffeeCount} / Expected: ${bag.expectedYield} cups',
@@ -487,26 +610,51 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Increments automatically as coffee is sold',
-                          style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.grey),
-                        ),
-                        ElevatedButton(
-                          onPressed: () => _closeBeanBag(bag, provider),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.brown[700],
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    cardCompact
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Increments automatically as coffee is sold',
+                                style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.grey),
+                              ),
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: ElevatedButton(
+                                  onPressed: () => _closeBeanBag(bag, provider),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.brown[700],
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text('Close & Restart', style: TextStyle(fontSize: 11)),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Increments automatically as coffee is sold',
+                                style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.grey),
+                              ),
+                              ElevatedButton(
+                                onPressed: () => _closeBeanBag(bag, provider),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.brown[700],
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Close & Restart', style: TextStyle(fontSize: 11)),
+                              ),
+                            ],
                           ),
-                          child: const Text('Close & Restart', style: TextStyle(fontSize: 11)),
-                        ),
-                      ],
-                    ),
                   ],
                 ),
               );
@@ -530,7 +678,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               ...displayFlaggedBags.map((bag) {
                 final employee = provider.employees.firstWhere(
                   (e) => e.id == bag.employeeId,
-                  orElse: () => Employee(name: 'John Miller (Shift-A)', role: EmployeeRole.worker, pinHash: ''),
+                  orElse: () => Employee(name: 'Unassigned', role: EmployeeRole.worker, pinHash: ''),
                 );
 
                 final deviation = (bag.coffeeCount - bag.expectedYield).abs();
@@ -587,23 +735,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   Widget _buildStockSection(List<InventoryItem> lowStockItems, DataProvider provider) {
     final theme = Theme.of(context);
+    final isCompact = ResponsiveLayout.isCompact(context, breakpoint: 520);
 
-    final displayInventory = provider.inventory.isNotEmpty
-        ? provider.inventory
-        : [
-            InventoryItem(
-              articleId: 'mock-art-1',
-              quantity: 4.5,
-              unit: 'kg',
-              minThreshold: 10.0,
-            ),
-            InventoryItem(
-              articleId: 'mock-art-2',
-              quantity: 12.0,
-              unit: 'cups',
-              minThreshold: 50.0,
-            ),
-          ];
+    final displayInventory = provider.inventory;
 
     final displayLowStock = displayInventory.where((i) => i.isLowStock).toList();
 
@@ -615,32 +749,62 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.inventory, color: Colors.orange, size: 28),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Stock & Inventory Status',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.brown[900],
+            isCompact
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.inventory, color: Colors.orange, size: 28),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Stock & Inventory Status',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.brown[900],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
-                TextButton.icon(
-                  onPressed: () {
-                    _tabController.animateTo(3);
-                  },
-                  icon: const Icon(Icons.edit, size: 18),
-                  label: const Text('Manage Stock'),
-                  style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
-                ),
-              ],
-            ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: () {
+                          setState(() => _selectedIndex = 3);
+                        },
+                        icon: const Icon(Icons.edit, size: 18),
+                        label: const Text('Manage Stock'),
+                        style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.inventory, color: Colors.orange, size: 28),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Stock & Inventory Status',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.brown[900],
+                            ),
+                          ),
+                        ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          setState(() => _selectedIndex = 3);
+                        },
+                        icon: const Icon(Icons.edit, size: 18),
+                        label: const Text('Manage Stock'),
+                        style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
+                      ),
+                    ],
+                  ),
             const Divider(),
             const SizedBox(height: 8),
 
@@ -654,11 +818,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               )
             else
               ...displayLowStock.map((item) {
+                final cardCompact = MediaQuery.sizeOf(context).width < 420;
                 final article = provider.articles.firstWhere(
                   (a) => a.id == item.articleId,
                   orElse: () => Article(
                     name: item.articleName ?? 'Product',
                     price: 25.0,
+                    cost: 10.0,
                     category: ArticleCategory.coffee,
                   ),
                 );
@@ -671,11 +837,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.orange[200]!),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
+                  child: cardCompact
+                      ? Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
@@ -687,21 +850,53 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               'Low Stock Alarm: ${item.quantity} ${item.unit} left (Threshold: ${item.minThreshold} ${item.unit})',
                               style: TextStyle(fontSize: 12, color: Colors.orange[900]),
                             ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: ElevatedButton(
+                                onPressed: () {
+                                  setState(() => _selectedIndex = 3);
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.orange[700],
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('Update'),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    article.name,
+                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Low Stock Alarm: ${item.quantity} ${item.unit} left (Threshold: ${item.minThreshold} ${item.unit})',
+                                    style: TextStyle(fontSize: 12, color: Colors.orange[900]),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: () {
+                                setState(() => _selectedIndex = 3);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.orange[700],
+                                foregroundColor: Colors.white,
+                              ),
+                              child: const Text('Update'),
+                            ),
                           ],
                         ),
-                      ),
-                      ElevatedButton(
-                        onPressed: () {
-                          _tabController.animateTo(3);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.orange[700],
-                          foregroundColor: Colors.white,
-                        ),
-                        child: const Text('Update'),
-                      ),
-                    ],
-                  ),
                 );
               }),
           ],
@@ -772,7 +967,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             const Divider(),
             const SizedBox(height: 8),
             ElevatedButton.icon(
-              onPressed: () => _tabController.animateTo(1),
+              onPressed: () => setState(() => _selectedIndex = 1),
               icon: const Icon(Icons.add_shopping_cart),
               label: const Text('Add / Manage Articles'),
               style: ElevatedButton.styleFrom(
@@ -783,7 +978,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 8),
             ElevatedButton.icon(
-              onPressed: () => _tabController.animateTo(2),
+              onPressed: () => setState(() => _selectedIndex = 2),
               icon: const Icon(Icons.person_add),
               label: const Text('Configure Employees'),
               style: ElevatedButton.styleFrom(
@@ -822,10 +1017,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }).toList();
 
     if (dataProvider.articles.isEmpty && _searchController.text.isEmpty && _selectedCategoryFilter == 'All') {
-      filteredArticles = [
-        Article(name: 'Espresso Single Shot', price: 3.50, category: ArticleCategory.coffee, requiresCoffee: true),
-        Article(name: 'Cappuccino Double', price: 4.80, category: ArticleCategory.coffee, requiresCoffee: true),
-      ];
+      filteredArticles = [];
     }
 
     return Column(
@@ -849,42 +1041,56 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   onChanged: (val) => setState(() {}),
                 ),
               ),
-              const SizedBox(width: 12),
-              DropdownButton<String>(
-                value: _selectedCategoryFilter,
-                onChanged: (String? newValue) {
-                  if (newValue != null) {
+              const SizedBox(width: 8),
+              Flexible(
+                fit: FlexFit.loose,
+                child: SizedBox(
+                  width: 120,
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _selectedCategoryFilter,
+                    onChanged: (String? newValue) {
+                      if (newValue != null) {
+                        setState(() {
+                          _selectedCategoryFilter = newValue;
+                        });
+                      }
+                    },
+                    items: <String>['All', 'Coffee', 'Food', 'Beverage', 'Other']
+                        .map<DropdownMenuItem<String>>((String value) {
+                      return DropdownMenuItem<String>(
+                        value: value,
+                        child: Text(value),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                fit: FlexFit.loose,
+                child: FilterChip(
+                  label: const Text('Active Only'),
+                  selected: _filterActiveOnly,
+                  onSelected: (val) {
                     setState(() {
-                      _selectedCategoryFilter = newValue;
+                      _filterActiveOnly = val;
                     });
-                  }
-                },
-                items: <String>['All', 'Coffee', 'Food', 'Beverage', 'Other']
-                    .map<DropdownMenuItem<String>>((String value) {
-                  return DropdownMenuItem<String>(
-                    value: value,
-                    child: Text(value),
-                  );
-                }).toList(),
+                  },
+                ),
               ),
-              const SizedBox(width: 12),
-              FilterChip(
-                label: const Text('Active Only'),
-                selected: _filterActiveOnly,
-                onSelected: (val) {
-                  setState(() {
-                    _filterActiveOnly = val;
-                  });
-                },
-              ),
-              const SizedBox(width: 12),
-              ElevatedButton.icon(
-                onPressed: () => _showAddArticleDialog(dataProvider),
-                icon: const Icon(Icons.add),
-                label: const Text('Add Article'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.brown,
-                  foregroundColor: Colors.white,
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 140,
+                child: ElevatedButton.icon(
+                  onPressed: () => _showAddArticleDialog(dataProvider),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add Article'),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(40),
+                    backgroundColor: Colors.brown,
+                    foregroundColor: Colors.white,
+                  ),
                 ),
               ),
             ],
@@ -909,8 +1115,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         title: Text(
                           article.name,
                           style: const TextStyle(fontWeight: FontWeight.bold),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        subtitle: Row(
+                        subtitle: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -920,7 +1131,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               ),
                               child: Text(article.categoryDisplayName, style: const TextStyle(fontSize: 11)),
                             ),
-                            const SizedBox(width: 8),
                             if (article.requiresCoffee)
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -932,23 +1142,29 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               ),
                           ],
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '\$${article.price.toStringAsFixed(2)}',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green),
-                            ),
-                            const SizedBox(width: 16),
-                            IconButton(
-                              icon: const Icon(Icons.edit, color: Colors.blue),
-                              onPressed: () => _showEditArticleDialog(article, dataProvider),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () => _deleteArticle(article, dataProvider),
-                            ),
-                          ],
+                        trailing: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 160),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '${article.price.toStringAsFixed(2)} TND',
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                icon: const Icon(Icons.edit, color: Colors.blue),
+                                onPressed: () => _showEditArticleDialog(article, dataProvider),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete, color: Colors.red),
+                                onPressed: () => _deleteArticle(article, dataProvider),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -963,13 +1179,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   Widget _buildEmployeesTab() {
     final dataProvider = Provider.of<DataProvider>(context);
 
-    var displayEmployees = dataProvider.employees;
-    if (displayEmployees.isEmpty) {
-      displayEmployees = [
-        Employee(name: 'Alex Johnson', role: EmployeeRole.admin, pinHash: 'hashed_1234', defaultOpeningCash: 150.00),
-        Employee(name: 'Sarah Smith', role: EmployeeRole.worker, pinHash: 'hashed_4321', defaultOpeningCash: 100.00),
-      ];
-    }
+    final displayEmployees = dataProvider.employees;
 
     return Column(
       children: [
@@ -977,19 +1187,26 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           padding: const EdgeInsets.all(12.0),
           color: Colors.brown[50],
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Manage Employees & Login PINs',
-                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
+              Expanded(
+                child: Text(
+                  'Manage Employees & Login PINs',
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              ElevatedButton.icon(
-                onPressed: () => _showAddEmployeeDialog(dataProvider),
-                icon: const Icon(Icons.person_add),
-                label: const Text('Add Employee'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.brown,
-                  foregroundColor: Colors.white,
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 140,
+                child: ElevatedButton.icon(
+                  onPressed: () => _showAddEmployeeDialog(dataProvider),
+                  icon: const Icon(Icons.person_add),
+                  label: const Text('Add Employee'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.brown,
+                    foregroundColor: Colors.white,
+                  ),
                 ),
               ),
             ],
@@ -1002,44 +1219,75 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               final employee = displayEmployees[index];
               return Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: employee.role == EmployeeRole.admin ? Colors.purple[100] : Colors.blue[100],
-                    child: Icon(
-                      employee.role == EmployeeRole.admin ? Icons.admin_panel_settings : Icons.badge,
-                      color: employee.role == EmployeeRole.admin ? Colors.purple[800] : Colors.blue[800],
-                    ),
-                  ),
-                  title: Text(
-                    employee.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  child: Row(
                     children: [
-                      Text('Role: ${employee.roleDisplayName} • Username: ${employee.username ?? "None"} • Status: ${employee.active ? 'Active' : 'Inactive'}'),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Opening Cash: \$${employee.defaultOpeningCash.toStringAsFixed(2)} • Opening Float: \$${employee.defaultOpeningFloat.toStringAsFixed(2)}',
-                        style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.grey),
+                      CircleAvatar(
+                        backgroundColor: employee.role == EmployeeRole.admin ? Colors.purple[100] : Colors.blue[100],
+                        child: Icon(
+                          employee.role == EmployeeRole.admin ? Icons.admin_panel_settings : Icons.badge,
+                          color: employee.role == EmployeeRole.admin ? Colors.purple[800] : Colors.blue[800],
+                        ),
                       ),
-                    ],
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.password, color: Colors.orange),
-                        tooltip: 'Change Login PIN / Username',
-                        onPressed: () => _showChangePinDialog(employee, dataProvider),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              employee.name,
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text('Role: ${employee.roleDisplayName}'),
+                                const Text('•'),
+                                Text('Username: ${employee.username ?? "None"}'),
+                                const Text('•'),
+                                Text('Status: ${employee.active ? 'Active' : 'Inactive'}'),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Opening Cash: ${employee.defaultOpeningCash.toStringAsFixed(2)} TND • Opening Float: ${employee.defaultOpeningFloat.toStringAsFixed(2)} TND',
+                              style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.grey),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.edit, color: Colors.blue),
-                        onPressed: () => _showEditEmployeeDialog(employee, dataProvider),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete, color: Colors.red),
-                        onPressed: () => _deleteEmployee(employee, dataProvider),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 40,
+                        child: PopupMenuButton<String>(
+                          icon: const Icon(Icons.more_vert),
+                          onSelected: (value) async {
+                            switch (value) {
+                              case 'pin':
+                                _showChangePinDialog(employee, dataProvider);
+                                break;
+                              case 'edit':
+                                _showEditEmployeeDialog(employee, dataProvider);
+                                break;
+                              case 'delete':
+                                _deleteEmployee(employee, dataProvider);
+                                break;
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            const PopupMenuItem(value: 'pin', child: ListTile(leading: Icon(Icons.password, color: Colors.orange), title: Text('Change PIN/Username'))),
+                            const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit, color: Colors.blue), title: Text('Edit'))),
+                            const PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete, color: Colors.red), title: Text('Delete'))),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -1257,6 +1505,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final nameController = TextEditingController();
     final priceController = TextEditingController();
     final yieldController = TextEditingController(text: '60');
+    final costController = TextEditingController();
     bool requiresCoffee = false;
     ArticleCategory selectedCategory = ArticleCategory.coffee;
 
@@ -1280,6 +1529,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       controller: priceController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(labelText: 'Price (\$)'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: costController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Cost (\$)'),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<ArticleCategory>(
@@ -1325,10 +1580,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.brown),
                   onPressed: () async {
-                    if (nameController.text.isEmpty || priceController.text.isEmpty) return;
+                    if (nameController.text.isEmpty || priceController.text.isEmpty || costController.text.isEmpty) return;
                     final newArticle = Article(
                       name: nameController.text,
                       price: double.tryParse(priceController.text) ?? 0.0,
+                      cost: double.tryParse(costController.text) ?? 0.0,
                       category: selectedCategory,
                       requiresCoffee: requiresCoffee,
                       expectedYield: int.tryParse(yieldController.text) ?? 60,
@@ -1353,6 +1609,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final nameController = TextEditingController(text: article.name);
     final priceController = TextEditingController(text: article.price.toString());
     final yieldController = TextEditingController(text: article.expectedYield.toString());
+    final costController = TextEditingController(text: article.cost.toString());
     bool requiresCoffee = article.requiresCoffee;
     ArticleCategory selectedCategory = article.category;
     bool isActive = article.active;
@@ -1377,6 +1634,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       controller: priceController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(labelText: 'Price (\$)'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: costController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Cost (\$)'),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<ArticleCategory>(
@@ -1434,6 +1697,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     final updated = article.copyWith(
                       name: nameController.text,
                       price: double.tryParse(priceController.text) ?? article.price,
+                      cost: double.tryParse(costController.text) ?? article.cost,
                       category: selectedCategory,
                       requiresCoffee: requiresCoffee,
                       expectedYield: int.tryParse(yieldController.text) ?? article.expectedYield,
@@ -2022,7 +2286,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text('Opening Cash:'),
-                                Text('\$${shift.openingCash.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                Text('${shift.openingCash.toStringAsFixed(2)} TND', style: const TextStyle(fontWeight: FontWeight.bold)),
                               ],
                             ),
                             const SizedBox(height: 6),
@@ -2032,7 +2296,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 const Text('Closing Cash:'),
                                 Text(
                                   shift.closingCash != null
-                                      ? '\$${shift.closingCash!.toStringAsFixed(2)}'
+                                      ? '${shift.closingCash!.toStringAsFixed(2)} TND'
                                       : 'Not closed yet',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
@@ -2048,7 +2312,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 children: [
                                   const Text('Recorded Net Intake:'),
                                   Text(
-                                    '\$${diff.toStringAsFixed(2)}',
+                                    '${diff.toStringAsFixed(2)} TND',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: diff >= 0 ? Colors.green[800] : Colors.red[800],
@@ -2124,7 +2388,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text('Shift Sales (POS + App):', style: TextStyle(color: Colors.black54)),
-            Text('\$${shiftSales.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+            Text('${shiftSales.toStringAsFixed(2)} TND', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
           ],
         ),
         const Divider(),
@@ -2132,7 +2396,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text('Expected Drawer Total:', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
-            Text('\$${expectedDrawerValue.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            Text('${expectedDrawerValue.toStringAsFixed(2)} TND', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           ],
         ),
       ],
@@ -2233,7 +2497,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Expected Cash in Drawer: \$${expectedDrawerValue.toStringAsFixed(2)}'),
+              Text('Expected Cash in Drawer: ${expectedDrawerValue.toStringAsFixed(2)} TND'),
               const SizedBox(height: 16),
               TextField(
                 controller: cashController,
@@ -2492,23 +2756,31 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           child: Icon(order.source == OrderSource.pos ? Icons.computer : Icons.phone_android),
                         ),
                         title: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'Order #${order.id.substring(0, 8)}',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            Expanded(
+                              child: Text(
+                                'Order #${order.id.substring(0, 8)}',
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
-                              '\$${order.total.toStringAsFixed(2)}',
+                              '${order.total.toStringAsFixed(2)} TND',
                               style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
                             ),
                           ],
                         ),
                         subtitle: Row(
                           children: [
-                            Text(
-                              DateFormat('MMM d, h:mm a').format(order.createdAt),
-                              style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            Expanded(
+                              child: Text(
+                                DateFormat('MMM d, h:mm a').format(order.createdAt),
+                                style: const TextStyle(fontSize: 12, color: Colors.grey),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             const SizedBox(width: 8),
                             _buildStatusBadge(order.status),
@@ -2547,7 +2819,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
                                         Text('${item.articleName} x ${item.quantity}'),
-                                        Text('\$${item.totalPrice.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w500)),
+                                        Text('${item.totalPrice.toStringAsFixed(2)} TND', style: const TextStyle(fontWeight: FontWeight.w500)),
                                       ],
                                     ),
                                   );
@@ -2598,8 +2870,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final displayArticles = provider.articles.isNotEmpty
         ? provider.articles
         : [
-            Article(id: 'mock-art-1', name: 'Espresso Single Shot', price: 3.50, category: ArticleCategory.coffee, requiresCoffee: true),
-            Article(id: 'mock-art-2', name: 'Cappuccino Double', price: 4.80, category: ArticleCategory.coffee, requiresCoffee: true),
+            Article(id: 'mock-art-1', name: 'Espresso Single Shot', price: 3.50, cost: 1.50, category: ArticleCategory.coffee, requiresCoffee: true),
+            Article(id: 'mock-art-2', name: 'Cappuccino Double', price: 4.80, cost: 2.00, category: ArticleCategory.coffee, requiresCoffee: true),
           ];
 
     showDialog(
@@ -2665,7 +2937,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(article.name, style: const TextStyle(fontWeight: FontWeight.w500)),
-                                    Text('\$${article.price.toStringAsFixed(2)} each', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                                    Text('${article.price.toStringAsFixed(2)} TND each', style: const TextStyle(fontSize: 11, color: Colors.grey)),
                                   ],
                                 ),
                               ),
@@ -2698,7 +2970,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text('Cart Total Amount:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                          Text('\$${currentTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.green)),
+                          Text('${currentTotal.toStringAsFixed(2)} TND', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.green)),
                         ],
                       )
                     ],

@@ -3,9 +3,10 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../providers/data_provider.dart';
-import '../models/order.dart';
 import '../models/inventory.dart';
 import '../models/article.dart';
+import '../widgets/responsive_layout.dart';
+import '../l10n/app_localizations.dart';
 
 class AnalyticsTab extends StatefulWidget {
   const AnalyticsTab({super.key});
@@ -20,7 +21,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
     start: DateTime.now().subtract(const Duration(days: 7)),
     end: DateTime.now(),
   );
-  String _presetRange = 'This Week';
+  String _presetRange = '';
   String _granularity = 'Day';
   bool _sortByQty = true;
 
@@ -28,7 +29,8 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
   void initState() {
     super.initState();
     _subTabController = TabController(length: 3, vsync: this);
-    _applyPreset('This Week');
+    _presetRange = AppLocalizations.of(context)!.thisWeek;
+    _applyPreset(_presetRange);
   }
 
   @override
@@ -42,14 +44,14 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
     final todayStart = DateTime(now.year, now.month, now.day);
     setState(() {
       _presetRange = preset;
-      if (preset == 'Today') {
+      if (preset == AppLocalizations.of(context)!.today) {
         _selectedDateRange = DateTimeRange(start: todayStart, end: now);
         _granularity = 'Day';
-      } else if (preset == 'This Week') {
+      } else if (preset == AppLocalizations.of(context)!.thisWeek) {
         final startOfWeek = todayStart.subtract(Duration(days: todayStart.weekday - 1));
         _selectedDateRange = DateTimeRange(start: startOfWeek, end: now);
         _granularity = 'Day';
-      } else if (preset == 'This Month') {
+      } else if (preset == AppLocalizations.of(context)!.thisMonth) {
         final startOfMonth = DateTime(now.year, now.month, 1);
         _selectedDateRange = DateTimeRange(start: startOfMonth, end: now);
         _granularity = 'Day';
@@ -83,61 +85,126 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    final isCompact = ResponsiveLayout.isCompact(context, breakpoint: 900);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
           color: Colors.brown[50],
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TabBar(
-                controller: _subTabController,
-                isScrollable: true,
-                labelColor: Colors.brown[900],
-                indicatorColor: Colors.brown[900],
-                tabs: const [
-                  Tab(icon: Icon(Icons.attach_money), text: 'Profit & Sales'),
-                  Tab(icon: Icon(Icons.inventory_2), text: 'Stock Matrix'),
-                  Tab(icon: Icon(Icons.star), text: 'Best-Sellers'),
-                ],
-              ),
-              Row(
-                children: [
-                  ...['Today', 'This Week', 'This Month'].map((preset) {
-                    final isSelected = _presetRange == preset;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                      child: ChoiceChip(
-                        label: Text(preset),
-                        selected: isSelected,
-                        selectedColor: Colors.brown[200],
-                        onSelected: (_) => _applyPreset(preset),
-                      ),
-                    );
-                  }),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                    child: ChoiceChip(
-                      label: Row(
-                        children: [
-                          const Icon(Icons.calendar_today, size: 14),
-                          const SizedBox(width: 4),
-                          Text(_presetRange == 'Custom'
-                              ? '${DateFormat('MM/dd').format(_selectedDateRange.start)} - ${DateFormat('MM/dd').format(_selectedDateRange.end)}'
-                              : 'Custom'),
-                        ],
-                      ),
-                      selected: _presetRange == 'Custom',
-                      selectedColor: Colors.brown[200],
-                      onSelected: (_) => _selectCustomDateRange(),
+          child: isCompact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TabBar(
+                      controller: _subTabController,
+                      isScrollable: true,
+                      labelColor: Colors.brown[900],
+                      indicatorColor: Colors.brown[900],
+                      tabs: [
+                        Tab(icon: Icon(Icons.attach_money), text: AppLocalizations.of(context)!.profitAndSales),
+                        Tab(icon: Icon(Icons.inventory_2), text: AppLocalizations.of(context)!.stockMatrix),
+                        Tab(icon: Icon(Icons.star), text: AppLocalizations.of(context)!.bestSellers),
+                      ],
                     ),
-                  ),
-                ],
-              )
-            ],
-          ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ...[
+                      AppLocalizations.of(context)!.today,
+                      AppLocalizations.of(context)!.thisWeek,
+                      AppLocalizations.of(context)!.thisMonth
+                    ].map((preset) {
+                          final selected = _presetRange == preset;
+                          return ChoiceChip(
+                            label: Text(preset),
+                            selected: selected,
+                            selectedColor: Colors.brown[200],
+                            onSelected: (_) => _applyPreset(preset),
+                          );
+                        }),
+                        ChoiceChip(
+                          label: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.calendar_today, size: 14),
+                              const SizedBox(width: 4),
+                              Text(
+                                _presetRange == 'Custom'
+                                    ? '${DateFormat('MM/dd').format(_selectedDateRange.start)} - ${DateFormat('MM/dd').format(_selectedDateRange.end)}'
+                                    : 'Custom',
+                              ),
+                            ],
+                          ),
+                          selected: _presetRange == 'Custom',
+                          selectedColor: Colors.brown[200],
+                          onSelected: (_) => _selectCustomDateRange(),
+                        ),
+                      ],
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TabBar(
+                      controller: _subTabController,
+                      isScrollable: true,
+                      labelColor: Colors.brown[900],
+                      indicatorColor: Colors.brown[900],
+                      tabs: [
+                        Tab(icon: Icon(Icons.attach_money), text: AppLocalizations.of(context)!.profitAndSales),
+                        Tab(icon: Icon(Icons.inventory_2), text: AppLocalizations.of(context)!.stockMatrix),
+                        Tab(icon: Icon(Icons.star), text: AppLocalizations.of(context)!.bestSellers),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ...[
+                      AppLocalizations.of(context)!.today,
+                      AppLocalizations.of(context)!.thisWeek,
+                      AppLocalizations.of(context)!.thisMonth
+                    ].map((preset) {
+                          final isSelected = _presetRange == preset;
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                            child: ChoiceChip(
+                              label: Text(preset),
+                              selected: isSelected,
+                              selectedColor: Colors.brown[200],
+                              onSelected: (_) => _applyPreset(preset),
+                            ),
+                          );
+                        }),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                          child: ChoiceChip(
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.calendar_today, size: 14),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _presetRange == AppLocalizations.of(context)!.custom
+                                      ? '${DateFormat('MM/dd').format(_selectedDateRange.start)} - ${DateFormat('MM/dd').format(_selectedDateRange.end)}'
+                                      : AppLocalizations.of(context)!.custom,
+                                ),
+                              ],
+                            ),
+                            selected: _presetRange == 'Custom',
+                            selectedColor: Colors.brown[200],
+                            onSelected: (_) => _selectCustomDateRange(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
         ),
         Expanded(
           child: TabBarView(
@@ -155,6 +222,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
 
   Widget _buildProfitDashboard() {
     final dataProvider = Provider.of<DataProvider>(context);
+    final isCompact = ResponsiveLayout.isCompact(context, breakpoint: 700);
 
     final filteredOrders = dataProvider.orders.where((o) {
       return o.createdAt.isAfter(_selectedDateRange.start) &&
@@ -162,25 +230,84 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
     }).toList();
 
     final double periodTotal = filteredOrders.fold(0.0, (sum, o) => sum + o.total);
+final double periodCost = filteredOrders.fold(0.0, (sum, order) {
+  double orderCost = 0.0;
+  for (var item in order.items) {
+    final article = dataProvider.articles.firstWhere(
+      (a) => a.id == item.articleId,
+      orElse: () => Article(
+        name: item.articleName,
+        price: 0,
+        cost: 0,
+        category: ArticleCategory.other,
+      ),
+    );
+    orderCost += article.cost * item.quantity;
+  }
+  return sum + orderCost;
+});
+final double periodProfit = periodTotal - periodCost;
 
-    final duration = _selectedDateRange.end.difference(_selectedDateRange.start);
-    final prevStart = _selectedDateRange.start.subtract(duration);
-    final prevEnd = _selectedDateRange.start;
-    final prevOrders = dataProvider.orders.where((o) {
-      return o.createdAt.isAfter(prevStart) && o.createdAt.isBefore(prevEnd);
-    }).toList();
-    final double prevTotal = prevOrders.fold(0.0, (sum, o) => sum + o.total);
+final duration = _selectedDateRange.end.difference(_selectedDateRange.start);
+final prevStart = _selectedDateRange.start.subtract(duration);
+final prevEnd = _selectedDateRange.start;
+final prevOrders = dataProvider.orders.where((o) {
+  return o.createdAt.isAfter(prevStart) && o.createdAt.isBefore(prevEnd);
+}).toList();
+final double prevTotal = prevOrders.fold(0.0, (sum, o) => sum + o.total);
+final double prevCost = prevOrders.fold(0.0, (sum, order) {
+  double orderCost = 0.0;
+  for (var item in order.items) {
+    final article = dataProvider.articles.firstWhere(
+      (a) => a.id == item.articleId,
+      orElse: () => Article(
+        name: item.articleName,
+        price: 0,
+        cost: 0,
+        category: ArticleCategory.other,
+      ),
+    );
+    orderCost += article.cost * item.quantity;
+  }
+  return sum + orderCost;
+});
+final double prevProfit = prevTotal - prevCost;
 
     double percentageChange = 0.0;
-    if (prevTotal > 0) {
-      percentageChange = ((periodTotal - prevTotal) / prevTotal) * 100;
+    if (prevProfit != 0) {
+      percentageChange = ((periodProfit - prevProfit) / prevProfit.abs()) * 100;
     }
 
-    final Map<String, double> chartData = {};
+    final Map<String, double> chartDataRevenue = {};
+    final Map<String, double> chartDataCost = {};
+
     for (var o in filteredOrders) {
       final key = DateFormat('MM/dd').format(o.createdAt);
-      chartData[key] = (chartData[key] ?? 0.0) + o.total;
+      chartDataRevenue[key] = (chartDataRevenue[key] ?? 0.0) + o.total;
+
+      // Calculate cost for this order
+      double orderCost = 0.0;
+      for (var item in o.items) {
+        final article = dataProvider.articles.firstWhere(
+          (a) => a.id == item.articleId,
+          orElse: () => Article(
+            name: item.articleName,
+            price: 0,
+            cost: 0,
+            category: ArticleCategory.other,
+          ),
+        );
+        orderCost += article.cost * item.quantity;
+      }
+      chartDataCost[key] = (chartDataCost[key] ?? 0.0) + orderCost;
     }
+
+    // Calculate profit per day for charting
+    final Map<String, double> chartData = {};
+    chartDataRevenue.forEach((key, revenue) {
+      final cost = chartDataCost[key] ?? 0.0;
+      chartData[key] = revenue - cost;
+    });
 
     final sortedKeys = chartData.keys.toList()..sort();
     final List<FlSpot> spots = [];
@@ -196,83 +323,139 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'TOTAL REVENUE',
-                        style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '\$${periodTotal.toStringAsFixed(2)}',
-                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.green),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Selected period: ${DateFormat('yMMMd').format(_selectedDateRange.start)} - ${DateFormat('yMMMd').format(_selectedDateRange.end)}',
-                        style: const TextStyle(color: Colors.grey, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: percentageChange >= 0 ? Colors.green[50] : Colors.red[50],
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
+              child: isCompact
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          percentageChange >= 0 ? Icons.trending_up : Icons.trending_down,
-                          color: percentageChange >= 0 ? Colors.green : Colors.red,
+                        const Text(
+                          'TOTAL PROFIT',
+                          style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${periodProfit.toStringAsFixed(2)} TND',
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: periodProfit >= 0 ? Colors.green : Colors.red,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${percentageChange >= 0 ? '+' : ''}${percentageChange.toStringAsFixed(1)}%',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: percentageChange >= 0 ? Colors.green[800] : Colors.red[800],
+                          'Selected period: ${DateFormat('yMMMd').format(_selectedDateRange.start)} - ${DateFormat('yMMMd').format(_selectedDateRange.end)}',
+                          style: const TextStyle(color: Colors.grey, fontSize: 11),
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: percentageChange >= 0 ? Colors.green[50] : Colors.red[50],
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(
+                                percentageChange >= 0 ? Icons.trending_up : Icons.trending_down,
+                                color: percentageChange >= 0 ? Colors.green : Colors.red,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${percentageChange >= 0 ? '+' : ''}${percentageChange.toStringAsFixed(1)}%',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: percentageChange >= 0 ? Colors.green[800] : Colors.red[800],
+                                ),
+                              ),
+                              const Text(
+                                'vs previous period',
+                                style: TextStyle(fontSize: 9, color: Colors.grey),
+                              ),
+                            ],
                           ),
                         ),
-                        const Text(
-                          'vs previous period',
-                          style: TextStyle(fontSize: 9, color: Colors.grey),
+                      ],
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'TOTAL PROFIT',
+                              style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${periodProfit.toStringAsFixed(2)} TND',
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                                color: periodProfit >= 0 ? Colors.green : Colors.red,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Selected period: ${DateFormat('yMMMd').format(_selectedDateRange.start)} - ${DateFormat('yMMMd').format(_selectedDateRange.end)}',
+                              style: const TextStyle(color: Colors.grey, fontSize: 11),
+                            ),
+                          ],
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: percentageChange >= 0 ? Colors.green[50] : Colors.red[50],
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(
+                                percentageChange >= 0 ? Icons.trending_up : Icons.trending_down,
+                                color: percentageChange >= 0 ? Colors.green : Colors.red,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${percentageChange >= 0 ? '+' : ''}${percentageChange.toStringAsFixed(1)}%',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: percentageChange >= 0 ? Colors.green[800] : Colors.red[800],
+                                ),
+                              ),
+                              const Text(
+                                'vs previous period',
+                                style: TextStyle(fontSize: 9, color: Colors.grey),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.blue[50],
+              color: Colors.green[50],
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.blue[200]!),
+              border: Border.all(color: Colors.green[200]!),
             ),
             child: Row(
               children: [
-                Icon(Icons.info, color: Colors.blue[800]),
+                Icon(Icons.check_circle, color: Colors.green[800]),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Schema Note: Profit vs. Revenue',
-                        style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D47A1), fontSize: 12),
+                        AppLocalizations.of(context)!.profitTrackingEnabled,
+                        style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2E7D32), fontSize: 12),
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'Articles and Inventory currently lack a "cost_price" field. True profit margins can only be estimated as full revenue sales until cost structure features are integrated into the Supabase database schema.',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF1565C0)),
+                        AppLocalizations.of(context)!.profitTrackingExplanation,
+                        style: TextStyle(fontSize: 11, color: Color(0xFF33691E)),
                       ),
                     ],
                   ),
@@ -284,8 +467,8 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Revenue Flow Over Time',
+              Text(
+                AppLocalizations.of(context)!.revenueFlowOverTime,
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               DropdownButton<String>(
@@ -390,6 +573,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
           orElse: () => Article(
             name: item.articleName ?? 'Unknown Article Product',
             price: 0,
+            cost: 0,
             category: ArticleCategory.other,
           ),
         );
@@ -423,7 +607,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Minimum Threshold Limit: ${item.minThreshold} ${item.unit}',
+                        '${AppLocalizations.of(context)!.minimumThresholdLimit} ${item.minThreshold} ${item.unit}',
                         style: TextStyle(fontSize: 11, color: Colors.grey[700]),
                       ),
                     ],
@@ -448,7 +632,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        isLow ? 'REFILL REQUIRED' : 'HEALTHY',
+                        isLow ? AppLocalizations.of(context)!.refillRequired : AppLocalizations.of(context)!.healthy,
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.bold,
@@ -525,13 +709,13 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
                   const Text('Toggle metrics:', style: TextStyle(fontSize: 12, color: Colors.grey)),
                   const SizedBox(width: 8),
                   ChoiceChip(
-                    label: const Text('By Quantity Sold'),
+                    label: Text(AppLocalizations.of(context)!.byQuantitySold),
                     selected: _sortByQty,
                     onSelected: (_) => setState(() => _sortByQty = true),
                   ),
                   const SizedBox(width: 6),
                   ChoiceChip(
-                    label: const Text('By Revenue'),
+                    label: Text(AppLocalizations.of(context)!.byRevenue),
                     selected: !_sortByQty,
                     onSelected: (_) => setState(() => _sortByQty = false),
                   ),
@@ -566,7 +750,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
                     title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: Text('Quantity sold: ${item.quantity} units'),
                     trailing: Text(
-                      '\$${item.revenue.toStringAsFixed(2)}',
+                      '${item.revenue.toStringAsFixed(2)} TND',
                       style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
                     ),
                   ),

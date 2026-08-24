@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import 'home_screen.dart';
+import '../widgets/responsive_layout.dart';
+import '../l10n/app_localizations.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -33,7 +35,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_isAdminMode) {
       if (_emailController.text.trim().isEmpty || _passwordController.text.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please enter email and password')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.pleaseEnterEmailPassword)),
         );
         return;
       }
@@ -44,7 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } else {
       if (_pinController.text.length < 4) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please enter a valid PIN')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.pleaseEnterValidPin)),
         );
         return;
       }
@@ -66,15 +68,21 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final theme = Theme.of(context);
+    final isCompact = ResponsiveLayout.isCompact(context);
 
     return Scaffold(
       backgroundColor: theme.colorScheme.background,
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: ResponsiveLayout.pagePadding(
+            context,
+            horizontal: 24,
+            compactHorizontal: 16,
+            vertical: 24,
+          ),
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 400),
-            padding: const EdgeInsets.all(32.0),
+            constraints: BoxConstraints(maxWidth: isCompact ? 420 : 400),
+            padding: EdgeInsets.all(isCompact ? 20.0 : 32.0),
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
               borderRadius: BorderRadius.circular(16.0),
@@ -100,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Cafe Admin Hub',
+                    AppLocalizations.of(context)!.cafeAdminHub,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -109,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Manage, monitor and supervise coffee shop activities',
+                    AppLocalizations.of(context)!.manageMonitorSupervise,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: Colors.grey[600],
@@ -118,11 +126,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 32),
 
                   // Mode Toggle
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Expanded(
+                      SizedBox(
+                        width: isCompact ? double.infinity : 180,
                         child: ChoiceChip(
-                          label: const Center(child: Text('Admin Login')),
+                          label: Center(child: Text(AppLocalizations.of(context)!.adminLogin)),
                           selected: _isAdminMode,
                           selectedColor: Colors.brown[100],
                           onSelected: (selected) {
@@ -132,10 +143,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           },
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
+                      SizedBox(
+                        width: isCompact ? double.infinity : 180,
                         child: ChoiceChip(
-                          label: const Center(child: Text('PIN Quick Login')),
+                          label: Center(child: Text(AppLocalizations.of(context)!.pinQuickLogin)),
                           selected: !_isAdminMode,
                           selectedColor: Colors.brown[100],
                           onSelected: (selected) {
@@ -154,8 +165,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Admin Email',
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)!.adminEmail,
                         prefixIcon: Icon(Icons.email),
                         border: OutlineInputBorder(),
                       ),
@@ -165,7 +176,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       controller: _passwordController,
                       obscureText: _obscurePassword,
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: AppLocalizations.of(context)!.password,
                         prefixIcon: const Icon(Icons.lock),
                         suffixIcon: IconButton(
                           icon: Icon(
@@ -187,8 +198,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       keyboardType: TextInputType.number,
                       maxLength: 6,
                       obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Enter employee PIN',
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)!.enterEmployeePin,
                         prefixIcon: Icon(Icons.password),
                         border: OutlineInputBorder(),
                         counterText: '',
@@ -210,7 +221,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     child: authProvider.isLoading
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 20,
                             width: 20,
                             child: CircularProgressIndicator(
@@ -218,9 +229,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                             ),
                           )
-                        : const Text(
-                            'Sign In',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        : Text(
+                            AppLocalizations.of(context)!.signIn,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                   ),
                   const SizedBox(height: 16),
@@ -233,8 +244,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: Colors.amber[200]!),
                     ),
-                    child: const Text(
-                      'For testing in sandbox, you can login with PIN (e.g. 1234 or mock)',
+                    child: Text(
+                      AppLocalizations.of(context)!.demoSandboxNotice,
                       style: TextStyle(fontSize: 12, color: Color(0xFFB7791F)),
                       textAlign: TextAlign.center,
                     ),

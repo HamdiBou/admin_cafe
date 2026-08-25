@@ -16,6 +16,12 @@ class AuthProvider with ChangeNotifier {
   bool get isLoggedIn => _currentUser != null;
   bool get isAdmin => _currentUser?.role == EmployeeRole.admin;
 
+  @visibleForTesting
+  void setCurrentUserForTesting(Employee employee) {
+    _currentUser = employee;
+    notifyListeners();
+  }
+
   Future<bool> loginWithPin(String pin) async {
     _isLoading = true;
     _error = null;

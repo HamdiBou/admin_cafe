@@ -83,16 +83,22 @@ class _BeanBagsTabState extends State<BeanBagsTab> {
               : Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.circle, color: Colors.brown, size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'Bean Bag running logs & Yield reports',
-                          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
-                        ),
-                      ],
+                    const Expanded(
+                      child: Row(
+                        children: [
+                          Icon(Icons.circle, color: Colors.brown, size: 20),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Bean Bag running logs & Yield reports',
+                              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown, fontSize: 16),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     FilterChip(
                       label: const Text('Show Flagged Mismatches Only'),
                       selected: _filterFlaggedOnly,

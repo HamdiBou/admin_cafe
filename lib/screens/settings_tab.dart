@@ -18,10 +18,13 @@ class _SettingsTabState extends State<SettingsTab> {
   @override
   void initState() {
     super.initState();
-    _loadSettings();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadSettings();
+    });
   }
 
   Future<void> _loadSettings() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final dataProvider = Provider.of<DataProvider>(context, listen: false);
@@ -29,7 +32,9 @@ class _SettingsTabState extends State<SettingsTab> {
     } catch (e) {
       debugPrint('Error loading settings: $e');
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 

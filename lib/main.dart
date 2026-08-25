@@ -56,6 +56,7 @@ class MyApp extends StatelessWidget {
           ),
           useMaterial3: true,
         ),
+        locale: const Locale('fr'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const LoginScreen(),

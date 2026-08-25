@@ -29,7 +29,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
-  bool _showNavigationRail = true; // Controls sidebar visibility
+  bool _showFloatingMenu = false; // Controls floating menu overlay visibility
   final _searchController = TextEditingController();
   String _selectedCategoryFilter = 'All';
   bool _filterActiveOnly = false; // Filter active/inactive articles
@@ -78,35 +78,33 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       endDrawer: const NotificationsEndDrawer(),
+      drawer: _buildAppDrawer(context),
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.menu, color: Colors.white),
-          tooltip: 'Menu',
-          onPressed: () {
-            setState(() => _showNavigationRail = !_showNavigationRail);
-          },
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: const Icon(Icons.menu, color: Colors.white),
+            tooltip: 'Menu Navigation',
+            onPressed: () {
+              Scaffold.of(context).openDrawer();
+            },
+          ),
         ),
-        title: isCompact
-            ? Text(
-                'Cafe Manager Pro',
-                style: theme.textTheme.titleLarge?.copyWith(
+        title: Row(
+          children: [
+            const Icon(Icons.coffee_maker, color: Colors.white, size: 24),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Café Manager Pro',
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                 ),
-              )
-            : Row(
-                children: [
-                  const Icon(Icons.coffee_maker, color: Colors.white, size: 28),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Cafe Manager Pro',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
               ),
+            ),
+          ],
+        ),
         backgroundColor: Colors.brown[800],
         actions: [
           // Notifications Bell Icon Trigger
@@ -185,72 +183,119 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
               ),
-      body: Row(
+      body: Stack(
         children: [
-          if (_showNavigationRail) ...[
-            // Navigation Rail (Sidebar)
-            NavigationRail(
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-              labelType: NavigationRailLabelType.all, // Show icons and labels
-              destinations: const [
-                // Dashboard
-                NavigationRailDestination(
-                  icon: Icon(Icons.dashboard),
-                  label: Text('Dashboard'),
-                ),
-                // Articles
-                NavigationRailDestination(
-                  icon: Icon(Icons.shopping_bag),
-                  label: Text('Articles'),
-                ),
-                // Employees
-                NavigationRailDestination(
-                  icon: Icon(Icons.people),
-                  label: Text('Employees'),
-                ),
-                // Inventory
-                NavigationRailDestination(
-                  icon: Icon(Icons.inventory_2),
-                  label: Text('Inventory'),
-                ),
-                // Shifts
-                NavigationRailDestination(
-                  icon: Icon(Icons.assignment),
-                  label: Text('Shifts'),
-                ),
-                // POS Orders
-                NavigationRailDestination(
-                  icon: Icon(Icons.receipt_long),
-                  label: Text('POS Orders'),
-                ),
-                // Bean Bags
-                NavigationRailDestination(
-                  icon: Icon(Icons.circle_notifications),
-                  label: Text('Bean Bags'),
-                ),
-                // Settings
-                NavigationRailDestination(
-                  icon: Icon(Icons.settings),
-                  label: Text('Settings'),
-                ),
-                // Insights Dashboard
-                NavigationRailDestination(
-                  icon: Icon(Icons.analytics),
-                  label: Text('Insights Dashboard'),
-                ),
-              ],
-            ),
-            // Vertical Divider
-            const VerticalDivider(thickness: 1, width: 1),
-          ],
-          // Expanded Body
-          Expanded(
+          // Main content takes 100% full screen width, taking no fixed sidebar space!
+          Positioned.fill(
             child: _buildBodyForIndex(_selectedIndex),
           ),
+
+          // Floating Action Navigation Toggle / Overlay Menu
+          if (_showFloatingMenu)
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => setState(() => _showFloatingMenu = false),
+                child: Container(
+                  color: Colors.black45,
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 16.0, bottom: 80.0),
+                      child: Material(
+                        elevation: 12,
+                        borderRadius: BorderRadius.circular(16),
+                        color: Colors.white,
+                        child: Container(
+                          width: 260,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: _buildNavigationMenuItems(isFloatingMenu: true),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: Colors.brown[800],
+        foregroundColor: Colors.white,
+        tooltip: 'Menu rapide',
+        onPressed: () {
+          setState(() => _showFloatingMenu = !_showFloatingMenu);
+        },
+        child: Icon(_showFloatingMenu ? Icons.close : Icons.navigation),
+      ),
+    );
+  }
+
+  Widget _buildAppDrawer(BuildContext context) {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    return Drawer(
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          UserAccountsDrawerHeader(
+            accountName: Text(authProvider.currentUser?.name ?? 'Administrateur'),
+            accountEmail: Text(authProvider.currentUser?.roleDisplayName ?? 'Admin'),
+            currentAccountPicture: const CircleAvatar(
+              backgroundColor: Colors.white,
+              child: Icon(Icons.coffee, color: Colors.brown, size: 36),
+            ),
+            decoration: BoxDecoration(color: Colors.brown[800]),
+          ),
+          ..._buildNavigationMenuItems(isDrawer: true),
         ],
       ),
     );
+  }
+
+  List<Widget> _buildNavigationMenuItems({bool isFloatingMenu = false, bool isDrawer = false}) {
+    final items = [
+      {'icon': Icons.dashboard, 'label': 'Tableau de bord'},
+      {'icon': Icons.shopping_bag, 'label': 'Articles'},
+      {'icon': Icons.people, 'label': 'Employés'},
+      {'icon': Icons.inventory_2, 'label': 'Inventaire'},
+      {'icon': Icons.assignment, 'label': 'Quarts de travail (Shifts)'},
+      {'icon': Icons.receipt_long, 'label': 'Commandes POS'},
+      {'icon': Icons.circle_notifications, 'label': 'Sacs de café'},
+      {'icon': Icons.settings, 'label': 'Paramètres'},
+      {'icon': Icons.analytics, 'label': 'Analytique & Bénéfices'},
+    ];
+
+    return List.generate(items.length, (index) {
+      final item = items[index];
+      final isSelected = _selectedIndex == index;
+
+      return ListTile(
+        leading: Icon(
+          item['icon'] as IconData,
+          color: isSelected ? Colors.brown[800] : Colors.grey[700],
+        ),
+        title: Text(
+          item['label'] as String,
+          style: TextStyle(
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            color: isSelected ? Colors.brown[800] : Colors.black87,
+          ),
+        ),
+        selected: isSelected,
+        selectedTileColor: Colors.brown[50],
+        onTap: () {
+          setState(() {
+            _selectedIndex = index;
+            if (isFloatingMenu) _showFloatingMenu = false;
+          });
+          if (isDrawer) {
+            Navigator.pop(context);
+          }
+        },
+      );
+    });
   }
 
   Widget _buildBodyForIndex(int index) {
@@ -299,6 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Essential Income Statistics
             LayoutBuilder(
               builder: (context, constraints) {
                 final cardWidth = ResponsiveLayout.cardWidth(constraints.maxWidth);
@@ -310,7 +356,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(
                       width: cardWidth,
                       child: _buildIncomeCard(
-                        title: "Today's Income",
+                        title: "Revenu d'aujourd'hui",
                         value: todayIncome,
                         color: Colors.green[700]!,
                         icon: Icons.today,
@@ -319,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(
                       width: cardWidth,
                       child: _buildIncomeCard(
-                        title: "Week's Income",
+                        title: "Revenu de la semaine",
                         value: weekIncome,
                         color: Colors.blue[700]!,
                         icon: Icons.date_range,
@@ -328,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(
                       width: cardWidth,
                       child: _buildIncomeCard(
-                        title: "Month's Income",
+                        title: "Revenu du mois",
                         value: monthIncome,
                         color: Colors.purple[700]!,
                         icon: Icons.calendar_month,
@@ -338,8 +384,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
 
+            // Important statistics only: Bean Bag Status & Low Stock Alerts
             LayoutBuilder(
               builder: (context, constraints) {
                 final compact = constraints.maxWidth < 700;
@@ -349,12 +396,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildBeansMonitoringSection(activeBags, flaggedBags, dataProvider),
-                      const SizedBox(height: 24),
-                      _buildStockSection(lowStockItems, dataProvider),
-                      const SizedBox(height: 24),
-                      _buildNotificationsPanel(lowStockItems, flaggedBags),
                       const SizedBox(height: 16),
-                      _buildQuickActionsPanel(dataProvider),
+                      _buildStockSection(lowStockItems, dataProvider),
                     ],
                   );
                 }
@@ -363,27 +406,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      flex: 3,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildBeansMonitoringSection(activeBags, flaggedBags, dataProvider),
-                          const SizedBox(height: 24),
-                          _buildStockSection(lowStockItems, dataProvider),
-                        ],
-                      ),
+                      child: _buildBeansMonitoringSection(activeBags, flaggedBags, dataProvider),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
-                      flex: 2,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildNotificationsPanel(lowStockItems, flaggedBags),
-                          const SizedBox(height: 16),
-                          _buildQuickActionsPanel(dataProvider),
-                        ],
-                      ),
+                      child: _buildStockSection(lowStockItems, dataProvider),
                     ),
                   ],
                 );
@@ -471,7 +498,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '1 Kg Bean Bag Monitoring',
+                              'Suivi sac de café (1 Kg)',
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.bold,
                                 color: Colors.brown[900],
@@ -484,7 +511,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       TextButton.icon(
                         onPressed: () => _showStartBeanBagDialog(provider),
                         icon: const Icon(Icons.add, size: 18),
-                        label: const Text('New Bean Bag'),
+                        label: const Text('Nouveau sac'),
                         style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
                       ),
                     ],
@@ -492,23 +519,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.circle_notifications, color: Colors.brown, size: 28),
-                          const SizedBox(width: 8),
-                          Text(
-                            '1 Kg Bean Bag Monitoring',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.brown[900],
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.circle_notifications, color: Colors.brown, size: 28),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Suivi sac de café (1 Kg)',
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.brown[900],
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       TextButton.icon(
                         onPressed: () => _showStartBeanBagDialog(provider),
                         icon: const Icon(Icons.add, size: 18),
-                        label: const Text('New Bean Bag'),
+                        label: const Text('Nouveau sac'),
                         style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
                       ),
                     ],
@@ -759,7 +791,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Stock & Inventory Status',
+                              'État des stocks',
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.bold,
                                 color: Colors.brown[900],
@@ -774,7 +806,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           setState(() => _selectedIndex = 3);
                         },
                         icon: const Icon(Icons.edit, size: 18),
-                        label: const Text('Manage Stock'),
+                        label: const Text('Gérer le stock'),
                         style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
                       ),
                     ],
@@ -782,25 +814,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.inventory, color: Colors.orange, size: 28),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Stock & Inventory Status',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.brown[900],
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.inventory, color: Colors.orange, size: 28),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'État des stocks',
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.brown[900],
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       TextButton.icon(
                         onPressed: () {
                           setState(() => _selectedIndex = 3);
                         },
                         icon: const Icon(Icons.edit, size: 18),
-                        label: const Text('Manage Stock'),
+                        label: const Text('Gérer le stock'),
                         style: TextButton.styleFrom(foregroundColor: Colors.brown[700]),
                       ),
                     ],
@@ -813,7 +850,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Icon(Icons.check_circle, color: Colors.green),
                   SizedBox(width: 8),
-                  Text('All stock levels are healthy!'),
+                  Expanded(
+                    child: Text(
+                      'All stock levels are healthy!',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               )
             else

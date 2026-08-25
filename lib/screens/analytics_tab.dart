@@ -29,8 +29,15 @@ class _AnalyticsTabState extends State<AnalyticsTab> with SingleTickerProviderSt
   void initState() {
     super.initState();
     _subTabController = TabController(length: 3, vsync: this);
-    _presetRange = AppLocalizations.of(context)!.thisWeek;
-    _applyPreset(_presetRange);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_presetRange.isEmpty) {
+      _presetRange = AppLocalizations.of(context)!.thisWeek;
+      _applyPreset(_presetRange);
+    }
   }
 
   @override
